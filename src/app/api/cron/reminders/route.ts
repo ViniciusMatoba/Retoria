@@ -6,8 +6,8 @@ import { addDaysSaoPaulo, getSaoPauloToday } from "@/lib/timezone";
 import { decideReminder, readReminderSettings, templateParams, type ReminderLead } from "@/lib/reminders";
 import { sendReminderTemplate, whatsappConfigured } from "@/lib/whatsappCloud";
 
-// Chamada pelo agendador (GitHub Actions, a cada 15 min) com "Authorization: Bearer <CRON_SECRET>".
-// Envia os lembretes que venceram para quem ativou o envio automático em Lembretes.
+// Chamada pelo agendador (GitHub Actions, às 07:00 e 12:00 de Brasília) com "Authorization: Bearer <CRON_SECRET>".
+// 12:00: lembrete de quem é atendido amanhã. 07:00: de quem é atendido hoje e não recebeu na véspera.
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
@@ -31,8 +31,8 @@ export async function GET(req: NextRequest) {
 
   const started = Date.now();
   const today = getSaoPauloToday();
-  const until = addDaysSaoPaulo(today, 3); // cobre a maior antecedência (48 h)
-  const stats = { profissionais: 0, enviados: 0, falhas: 0, pulados: 0 };
+  const until = addDaysSaoPaulo(today, 1); // hoje (envio da manhã) e amanhã (envio da véspera)
+  const stats = { profissionais: 0, enviados: 0, falhas: 0 };
 
   try {
     const profs = await dbAdmin.collection("professionals").where("lembretesAuto.ativo", "==", true).get();
@@ -58,15 +58,10 @@ export async function GET(req: NextRequest) {
           const decision = decideReminder(lead, settings, Date.now());
           if (!decision.send) return null;
           const now = Date.now();
-          const update: Record<string, unknown> = {
-            [`lembreteAuto.${decision.key}`]: { status: "enviando", at: now, tentativas: (lead.lembreteAuto?.[decision.key]?.tentativas ?? 0) + 1 },
-          };
-          decision.skip.forEach((k) => { update[`lembreteAuto.${k}`] = { status: "pulado", at: now }; });
-          tx.update(fresh.ref as DocumentReference, update);
-          return { key: decision.key, lead, tentativas: update[`lembreteAuto.${decision.key}`] as { tentativas: number }, skipped: decision.skip.length };
+          tx.update(fresh.ref as DocumentReference, { [`lembreteAuto.${decision.key}`]: { status: "enviando", at: now, tentativas: 1 } });
+          return { key: decision.key, lead };
         });
         if (!claim) continue;
-        stats.pulados += claim.skipped;
 
         const l = claim.lead as ReminderLead & { nome?: string; servicoEscolhido?: string };
         const result = await sendReminderTemplate({
@@ -81,17 +76,16 @@ export async function GET(req: NextRequest) {
           professionalId: prof.id,
           leadId: leadDoc.id,
         });
-        const tentativas = claim.tentativas.tentativas;
         if (result.ok) {
           stats.enviados++;
-          await leadDoc.ref.update({ [`lembreteAuto.${claim.key}`]: { status: "enviado", at: Date.now(), tentativas, messageId: result.messageId } });
+          await leadDoc.ref.update({ [`lembreteAuto.${claim.key}`]: { status: "enviado", at: Date.now(), tentativas: 1, messageId: result.messageId } });
           await dbAdmin.collection("whatsappMessages").doc(result.messageId).set({
             professionalId: prof.id, leadId: leadDoc.id, key: claim.key, createdAt: Date.now(),
           });
         } else {
           stats.falhas++;
           console.error("[cron:reminders] envio falhou", prof.id, leadDoc.id, result.error);
-          await leadDoc.ref.update({ [`lembreteAuto.${claim.key}`]: { status: "falhou", at: Date.now(), tentativas, erro: result.error } });
+          await leadDoc.ref.update({ [`lembreteAuto.${claim.key}`]: { status: "falhou", at: Date.now(), tentativas: 1, erro: result.error } });
         }
       }
     }

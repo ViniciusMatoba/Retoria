@@ -26,7 +26,7 @@ Este documento registra as principais decisões de design de software e escolhas
 
 ## ADR 4: Lembretes automáticos pela API oficial do WhatsApp, com um número do Retoria
 * **Contexto**: O lembrete manual abre o WhatsApp do profissional (link wa.me). Envio sem ação humana exige API. Serviços não oficiais (WhatsApp Web) violam os termos e arriscam bloqueio do número.
-* **Decisão**: Usar a WhatsApp Cloud API (Meta) com um único número do Retoria e um modelo aprovado (`lembrete_agendamento`, categoria Utilidade). Cada profissional configura regras em `lembretesAuto`; a decisão de envio é pura (`src/lib/reminders.ts`). Agendador: GitHub Actions a cada 15 min chamando `/api/cron/reminders` com `CRON_SECRET` (o plano gratuito do Vercel só permite cron diário). Envio reservado em transação para não duplicar.
+* **Decisão**: Usar a WhatsApp Cloud API (Meta) com um único número do Retoria e um modelo aprovado (`lembrete_agendamento`, categoria Utilidade). Horário fixo: 12:00 da véspera e 07:00 do dia para quem foi confirmado depois; cada profissional só liga/desliga e exclui serviços (`lembretesAuto`). A decisão de envio é pura (`src/lib/reminders.ts`). Agendador: GitHub Actions às 07:00 e 12:00 chamando `/api/cron/reminders` com `CRON_SECRET` (o cron do Vercel no plano gratuito não garante o horário dentro da hora). Envio reservado em transação para não duplicar.
 * **Consequências**:
   * Custo por mensagem cobrado pela Meta na conta do Retoria; texto fixo (mudança exige novo modelo aprovado).
   * Respostas digitadas pela cliente chegam ao número do Retoria, não ao do profissional; os botões são tratados automaticamente.

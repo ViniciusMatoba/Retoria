@@ -3,17 +3,15 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { collection, getDocs } from "firebase/firestore";
 import type { User } from "firebase/auth";
-import { Bot, ChevronDown, Loader2, Send } from "lucide-react";
+import { Bot, ChevronDown, Clock, Loader2, Send } from "lucide-react";
 import { db } from "@/lib/firebase";
-import { DEFAULT_REMINDER_SETTINGS, REMINDER_HOURS, type ReminderSettings } from "@/lib/reminders";
+import { DEFAULT_REMINDER_SETTINGS, REMINDER_TIMES, type ReminderSettings } from "@/lib/reminders";
 
 // Texto do modelo aprovado na Meta (docs/WHATSAPP_LEMBRETES.md). Só para pré-visualização.
 export const TEMPLATE_PREVIEW =
   "Olá, Maria! 👋 Passando para lembrar do seu agendamento de Design de sobrancelha para quinta, 12/11, às 14:00, com {estabelecimento}. Você confirma sua presença?";
 
-const HOURS = Array.from({ length: 17 }, (_, i) => `${String(i + 6).padStart(2, "0")}:00`); // 06:00–22:00
-
-const hoursLabel = (h: number) => (h >= 24 ? `${h / 24} dia${h > 24 ? "s" : ""} antes` : `${h} h antes`);
+const hourLabel = (t: string) => `${Number(t.slice(0, 2))}h`;
 
 export default function ReminderSettingsCard({ user, businessName }: { user: User; businessName: string }) {
   const [settings, setSettings] = useState<ReminderSettings>(DEFAULT_REMINDER_SETTINGS);
@@ -60,8 +58,6 @@ export default function ReminderSettingsCard({ user, businessName }: { user: Use
 
   const dirty = JSON.stringify(settings) !== JSON.stringify(saved);
   const update = (patch: Partial<ReminderSettings>) => { setSettings((s) => ({ ...s, ...patch })); setMsg(null); };
-  const toggleHour = (h: number) =>
-    update({ antecedencias: settings.antecedencias.includes(h) ? settings.antecedencias.filter((x) => x !== h) : [...settings.antecedencias, h].sort((a, b) => b - a) });
   const toggleService = (id: string) =>
     update({ servicosExcluidos: settings.servicosExcluidos.includes(id) ? settings.servicosExcluidos.filter((x) => x !== id) : [...settings.servicosExcluidos, id] });
 
@@ -92,7 +88,7 @@ export default function ReminderSettingsCard({ user, businessName }: { user: Use
   };
 
   const summary = saved.ativo
-    ? `Ligado · ${saved.antecedencias.map(hoursLabel).join(" e ")} · entre ${saved.janelaInicio} e ${saved.janelaFim}`
+    ? `Ligado · às ${hourLabel(REMINDER_TIMES.vespera)} da véspera`
     : "Desligado";
 
   return (
@@ -126,40 +122,14 @@ export default function ReminderSettingsCard({ user, businessName }: { user: Use
             />
           </label>
 
-          <div className="space-y-2">
-            <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">Quando enviar</div>
-            <div className="flex flex-wrap gap-2">
-              {REMINDER_HOURS.map((h) => {
-                const on = settings.antecedencias.includes(h);
-                return (
-                  <button
-                    key={h}
-                    type="button"
-                    onClick={() => toggleHour(h)}
-                    aria-pressed={on}
-                    className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${on ? "border-emerald-500 bg-emerald-500/15 text-emerald-300" : "border-slate-700 text-slate-400 hover:bg-slate-800"}`}
-                  >
-                    {hoursLabel(h)}
-                  </button>
-                );
-              })}
+          <div className="flex gap-3 rounded-xl border border-slate-800 bg-slate-950/40 p-3 text-sm text-slate-300">
+            <Clock className="mt-0.5 h-4 w-4 shrink-0 text-indigo-400" />
+            <div className="space-y-1">
+              <p>O lembrete sai às <strong>{hourLabel(REMINDER_TIMES.vespera)} do dia anterior</strong> ao atendimento.</p>
+              <p className="text-xs text-slate-400">
+                Quem for confirmado depois desse horário recebe às {hourLabel(REMINDER_TIMES.manha)} do dia do atendimento. Atendimentos antes das 7h30 não recebem o lembrete da manhã. Quem já recebeu o lembrete manual não recebe o automático.
+              </p>
             </div>
-            <p className="text-xs text-slate-500">Pode marcar mais de um. Se a cliente confirmar em cima da hora, vai só o lembrete mais próximo.</p>
-          </div>
-
-          <div className="space-y-2">
-            <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">Horário permitido para envio</div>
-            <div className="flex items-center gap-2 text-sm text-slate-300">
-              <span>Das</span>
-              <select value={settings.janelaInicio} onChange={(e) => update({ janelaInicio: e.target.value })} className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5">
-                {HOURS.map((t) => <option key={t} value={t}>{t}</option>)}
-              </select>
-              <span>às</span>
-              <select value={settings.janelaFim} onChange={(e) => update({ janelaFim: e.target.value })} className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5">
-                {HOURS.map((t) => <option key={t} value={t}>{t}</option>)}
-              </select>
-            </div>
-            <p className="text-xs text-slate-500">Um lembrete que venceria fora desse horário sai no início do próximo período permitido.</p>
           </div>
 
           {services.length > 0 && (

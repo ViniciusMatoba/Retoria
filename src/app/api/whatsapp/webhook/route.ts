@@ -91,7 +91,7 @@ async function handleStatus(st: WaStatus) {
   const field = `lembreteAuto.${map.key}`;
   if (st.status === "failed") {
     const err = st.errors?.[0];
-    await leadRef.update({ [`${field}.status`]: "falhou", [`${field}.tentativas`]: 99, [`${field}.erro`]: `${err?.code ?? ""}: ${err?.title ?? "não entregue"}`.slice(0, 150) });
+    await leadRef.update({ [`${field}.status`]: "falhou", [`${field}.erro`]: `${err?.code ?? ""}: ${err?.title ?? "não entregue"}`.slice(0, 150) });
   } else {
     // "read" vem depois de "delivered"; não volta de lido para entregue.
     const snap = await leadRef.get();

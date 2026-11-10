@@ -1,15 +1,16 @@
 # Lembretes automáticos pelo WhatsApp: como conectar
 
-O código já está no app. Para os lembretes saírem sozinhos, falta conectar a **API oficial do WhatsApp (WhatsApp Cloud API, da Meta)**. Os passos abaixo são feitos por quem administra o Retoria, uma única vez. Todos os profissionais usam o mesmo número do Retoria; cada um liga ou desliga o envio e escolhe as regras em **Lembretes → Envio automático**.
+O código já está no app. Para os lembretes saírem sozinhos, falta conectar a **API oficial do WhatsApp (WhatsApp Cloud API, da Meta)**. Os passos abaixo são feitos por quem administra o Retoria, uma única vez. Todos os profissionais usam o mesmo número do Retoria; cada um liga ou desliga o envio (e escolhe serviços sem lembrete) em **Lembretes → Envio automático**.
 
 ## Como funciona
 
-1. A cada 15 minutos o GitHub Actions chama `https://retoria.vercel.app/api/cron/reminders`.
-2. A rota olha os agendamentos com situação **Agendado** dos próximos 3 dias, de quem ligou o envio automático.
-3. Quando um lembrete vence (ex.: 24 h antes) e está dentro do horário permitido, ela envia o modelo aprovado pela Meta com os botões **Confirmar presença** e **Preciso remarcar**.
+1. O GitHub Actions chama `https://retoria.vercel.app/api/cron/reminders` duas vezes por dia: **12:00** e **07:00** (Brasília).
+2. **12:00:** envia o lembrete de todos os agendamentos com situação **Agendado** do dia seguinte, de quem ligou o envio automático.
+3. **07:00:** envia para quem é atendido no dia e não recebeu na véspera (confirmado depois das 12:00 ou envio da véspera recusado). Atendimentos antes das 7h30 ficam sem esse lembrete. Quem já recebeu o lembrete manual na véspera ou no dia não recebe o automático.
+   A mensagem é o modelo aprovado pela Meta, com os botões **Confirmar presença** e **Preciso remarcar**.
 4. A resposta da cliente chega no webhook `https://retoria.vercel.app/api/whatsapp/webhook`. O agendamento fica marcado como confirmado ou "pediu para remarcar", e a cliente recebe uma resposta automática. Quem pede para remarcar recebe o link do WhatsApp do profissional.
 
-O agendador do GitHub pode atrasar alguns minutos em horários de pico; os lembretes não precisam de precisão de minuto.
+O agendador do GitHub pode atrasar alguns minutos; a rota aceita o atraso (o envio da véspera vale até o fim do dia e o da manhã até 12:00).
 
 ## Passo a passo na Meta
 
@@ -83,7 +84,7 @@ Para testar na hora: **Actions → Lembretes WhatsApp → Run workflow**. O GitH
 ### 8. Conferir
 1. No painel, **Lembretes → Envio automático**: o aviso "ainda não foi conectado" deve sumir.
 2. Toque em **Enviar teste para mim**: chega o lembrete no WhatsApp cadastrado em Editar Perfil.
-3. Ligue o envio, escolha as antecedências e salve. Com um agendamento de teste confirmado, o lembrete aparece como enviado na lista; toque nos botões pelo celular da cliente e confira a confirmação na tela.
+3. Ligue o envio e salve. Com um agendamento de teste confirmado para amanhã, depois das 12:00 (ou rodando o agendador em Actions → Run workflow) o lembrete aparece como enviado na lista; toque nos botões pelo celular da cliente e confira a confirmação na tela.
 
 ## Limites conhecidos
 - O texto automático é o modelo aprovado; mudar o texto exige um novo modelo na Meta e ajuste no código.

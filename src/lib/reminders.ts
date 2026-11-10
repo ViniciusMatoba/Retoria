@@ -1,33 +1,27 @@
 // Lembretes automáticos pelo WhatsApp (API oficial da Meta). Funções puras, testadas em scripts/test-reminders.ts.
 //
-// Configuração por profissional: professionals/{id}.lembretesAuto (gravada pela rota reminder-settings).
-// Estado por agendamento: leads/{id}.lembreteAuto.h<horas> = { status, at, tentativas, messageId?, erro? }
+// Regra única (sem configuração de horário): o lembrete sai às 12:00 do dia anterior ao atendimento.
+// Quem foi confirmado depois disso (ou teve o envio da véspera recusado) recebe às 07:00 do próprio dia.
+// O agendador roda só nesses dois horários (.github/workflows/lembretes-whatsapp.yml).
+//
+// Configuração por profissional: professionals/{id}.lembretesAuto = { ativo, servicosExcluidos }.
+// Estado por agendamento: leads/{id}.lembreteAuto.<vespera|manha> = { status, at, tentativas, messageId?, erro?, entrega? }
 // e leads/{id}.confirmacaoCliente = "confirmado" | "remarcar" (resposta pelos botões da mensagem).
 //
 // Horário: São Paulo não tem horário de verão desde 2019, então "agora" e as datas dos agendamentos
 // são comparados em minutos locais (UTC−3 fixo).
 
-export const REMINDER_HOURS = [48, 24, 12, 6, 3, 2, 1] as const;
+export const REMINDER_TIMES = { vespera: "12:00", manha: "07:00" } as const;
+export type ReminderKey = keyof typeof REMINDER_TIMES;
 const SP_OFFSET_MIN = -180;
 const MIN_LEAD_TIME_MIN = 30; // não envia se faltar menos que isso para o horário
-export const MAX_ATTEMPTS = 3;
-const RETRY_AFTER_MIN = 15;
 
 export interface ReminderSettings {
   ativo: boolean;
-  antecedencias: number[]; // horas antes do horário, ex.: [24, 2]
-  janelaInicio: string; // HH:MM — não envia antes disso
-  janelaFim: string; // HH:MM — nem depois disso
   servicosExcluidos: string[]; // serviceId sem lembrete automático
 }
 
-export const DEFAULT_REMINDER_SETTINGS: ReminderSettings = {
-  ativo: false,
-  antecedencias: [24],
-  janelaInicio: "08:00",
-  janelaFim: "20:00",
-  servicosExcluidos: [],
-};
+export const DEFAULT_REMINDER_SETTINGS: ReminderSettings = { ativo: false, servicosExcluidos: [] };
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -36,24 +30,14 @@ const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 
 export const validateReminderSettings = (body: unknown): Result<ReminderSettings> => {
   const b = (body ?? {}) as Record<string, unknown>;
-  const antecedencias = Array.isArray(b.antecedencias)
-    ? [...new Set(b.antecedencias.map(Number))].filter((h) => (REMINDER_HOURS as readonly number[]).includes(h)).sort((a, c) => c - a)
-    : [];
-  if (b.ativo === true && antecedencias.length === 0) return { ok: false, error: "Escolha quando o lembrete deve ser enviado." };
-  const janelaInicio = typeof b.janelaInicio === "string" ? b.janelaInicio : "";
-  const janelaFim = typeof b.janelaFim === "string" ? b.janelaFim : "";
-  if (!HHMM.test(janelaInicio) || !HHMM.test(janelaFim)) return { ok: false, error: "Informe o horário de envio." };
-  if (toMin(janelaFim) - toMin(janelaInicio) < 60) return { ok: false, error: "O horário de envio precisa ter pelo menos 1 hora." };
+  if (b.servicosExcluidos !== undefined && !Array.isArray(b.servicosExcluidos)) return { ok: false, error: "Lista de serviços inválida." };
   const servicosExcluidos = Array.isArray(b.servicosExcluidos)
     ? [...new Set(b.servicosExcluidos.filter((s): s is string => typeof s === "string" && s.length > 0 && s.length <= 100))].slice(0, 200)
     : [];
-  return {
-    ok: true,
-    data: { ativo: b.ativo === true, antecedencias: antecedencias.length ? antecedencias : [24], janelaInicio, janelaFim, servicosExcluidos },
-  };
+  return { ok: true, data: { ativo: b.ativo === true, servicosExcluidos } };
 };
 
-// Lê a configuração gravada, tolerando documentos antigos ou incompletos.
+// Lê a configuração gravada, tolerando documentos antigos ou incompletos (campos extras são ignorados).
 export const readReminderSettings = (raw: unknown): ReminderSettings => {
   const parsed = validateReminderSettings({ ...DEFAULT_REMINDER_SETTINGS, ...((raw ?? {}) as object) });
   return parsed.ok ? parsed.data : { ...DEFAULT_REMINDER_SETTINGS };
@@ -67,7 +51,7 @@ export const localMinutes = (date: string, time: string) => {
 export const epochToLocalMinutes = (ms: number) => Math.floor(ms / 60_000) + SP_OFFSET_MIN;
 
 export interface ReminderAttempt {
-  status: "enviando" | "enviado" | "falhou" | "pulado";
+  status: "enviando" | "enviado" | "falhou";
   at: number; // epoch ms
   tentativas?: number;
   messageId?: string;
@@ -84,19 +68,15 @@ export interface ReminderLead {
   serviceId?: string;
   servicos?: { id?: string; serviceId?: string }[];
   lembreteEnviadoAt?: number | null; // envio manual pela tela Lembretes
-  lembreteAuto?: Record<string, ReminderAttempt>;
+  lembreteAuto?: Partial<Record<string, ReminderAttempt>>;
 }
 
-export type ReminderDecision =
-  | { send: true; key: string; hours: number; skip: string[] }
-  | { send: false; reason: string };
+export type ReminderDecision = { send: true; key: ReminderKey } | { send: false; reason: string };
 
 const leadServiceIds = (l: ReminderLead) =>
   [l.serviceId, ...(l.servicos ?? []).map((s) => s.serviceId ?? s.id)].filter((x): x is string => !!x);
 
-// Decide se um agendamento deve receber um lembrete agora (nowMs = Date.now()).
-// Envia só o lembrete mais próximo do horário entre os que já venceram; os anteriores ficam "pulados"
-// (ex.: agendado 3 h antes com [24, 2] → manda apenas o de 2 h, não os dois seguidos).
+// Decide se um agendamento deve receber o lembrete agora (nowMs = Date.now()).
 export const decideReminder = (lead: ReminderLead, settings: ReminderSettings, nowMs: number): ReminderDecision => {
   if (!settings.ativo) return { send: false, reason: "desativado" };
   if (lead.status !== "Agendado") return { send: false, reason: "status" };
@@ -106,35 +86,22 @@ export const decideReminder = (lead: ReminderLead, settings: ReminderSettings, n
   if (leadServiceIds(lead).some((id) => settings.servicosExcluidos.includes(id))) return { send: false, reason: "servico-excluido" };
 
   const now = epochToLocalMinutes(nowMs);
-  const appt = localMinutes(lead.dataEscolhida, time);
-  if (appt - now < MIN_LEAD_TIME_MIN) return { send: false, reason: "muito-perto" };
+  const apptDayStart = localMinutes(lead.dataEscolhida, "00:00");
+  if (apptDayStart + toMin(time) - now < MIN_LEAD_TIME_MIN) return { send: false, reason: "muito-perto" };
 
-  const nowOfDay = ((now % 1440) + 1440) % 1440;
-  if (nowOfDay < toMin(settings.janelaInicio) || nowOfDay >= toMin(settings.janelaFim)) return { send: false, reason: "fora-da-janela" };
+  // Já foi lembrada à mão na véspera ou no dia: não manda o automático.
+  if (lead.lembreteEnviadoAt && epochToLocalMinutes(lead.lembreteEnviadoAt) >= apptDayStart - 1440) return { send: false, reason: "enviado-manual" };
+  const vespera = lead.lembreteAuto?.vespera;
+  if (vespera?.status === "enviado" || vespera?.status === "enviando") return { send: false, reason: "ja-enviado" };
 
-  const manualAt = lead.lembreteEnviadoAt ? epochToLocalMinutes(lead.lembreteEnviadoAt) : null;
-  const done = (key: string, dueAt: number) => {
-    const a = lead.lembreteAuto?.[key];
-    if (a && (a.status === "enviado" || a.status === "enviando" || a.status === "pulado")) return true;
-    if (a?.status === "falhou" && ((a.tentativas ?? 1) >= MAX_ATTEMPTS || nowMs - a.at < RETRY_AFTER_MIN * 60_000)) return true;
-    return manualAt !== null && manualAt >= dueAt; // já mandou à mão depois que este lembrete venceu
-  };
+  let key: ReminderKey;
+  if (now >= apptDayStart - 1440 + toMin(REMINDER_TIMES.vespera) && now < apptDayStart) key = "vespera";
+  else if (now >= apptDayStart + toMin(REMINDER_TIMES.manha) && now < apptDayStart + toMin(REMINDER_TIMES.vespera)) key = "manha";
+  else return { send: false, reason: "fora-do-horario" };
 
-  // Antecedências vencidas, da mais próxima do horário (menos horas) para a mais distante.
-  const due = settings.antecedencias
-    .map((h) => ({ h, key: `h${h}`, dueAt: appt - h * 60 }))
-    .filter((x) => now >= x.dueAt)
-    .sort((a, b) => a.h - b.h);
-  if (due.length === 0) return { send: false, reason: "ainda-nao" };
-  const [latest, ...older] = due;
-  if (done(latest.key, latest.dueAt)) return { send: false, reason: "ja-enviado" };
-  // Se já passou da metade do caminho até o próximo lembrete (menor), espera por ele em vez de mandar dois seguidos.
-  const next = settings.antecedencias.filter((h) => h < latest.h).sort((a, b) => b - a)[0];
-  if (next !== undefined && !lead.lembreteAuto?.[latest.key]) {
-    const nextDue = appt - next * 60;
-    if (nextDue - now < ((latest.h - next) * 60) / 2) return { send: false, reason: "aguardando-proximo" };
-  }
-  return { send: true, key: latest.key, hours: latest.h, skip: older.filter((x) => !lead.lembreteAuto?.[x.key]).map((x) => x.key) };
+  // Cada lembrete é tentado uma vez; se o da véspera falhar, o da manhã é a nova tentativa.
+  if (lead.lembreteAuto?.[key]) return { send: false, reason: "ja-tentado" };
+  return { send: true, key };
 };
 
 const WEEKDAYS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
@@ -178,14 +145,14 @@ export const samePhone = (a: string, b: string) => {
 };
 
 export const reminderStatusLabel = (lead: Pick<ReminderLead, "lembreteAuto">) => {
-  const entries = Object.entries(lead.lembreteAuto ?? {}).filter(([, a]) => a.status !== "pulado");
+  const entries = Object.entries(lead.lembreteAuto ?? {}).filter((e): e is [string, ReminderAttempt] => !!e[1]);
   if (entries.length === 0) return null;
   const [key, last] = entries.sort((a, b) => b[1].at - a[1].at)[0];
-  const h = key.replace("h", "");
+  const h = key === "manha" ? "na manhã do dia" : "na véspera";
   if (last.status === "enviado") {
     const extra = last.entrega === "lido" ? " e lido" : last.entrega === "entregue" ? " e entregue" : "";
-    return { tone: "ok" as const, text: `Lembrete automático enviado${extra} (${h} h antes)` };
+    return { tone: "ok" as const, text: `Lembrete automático enviado${extra} (${h})` };
   }
-  if (last.status === "falhou") return { tone: "erro" as const, text: `Lembrete automático não foi entregue (${h} h antes)` };
+  if (last.status === "falhou") return { tone: "erro" as const, text: `Lembrete automático não foi entregue (${h})` };
   return { tone: "info" as const, text: "Enviando lembrete automático..." };
 };
