@@ -488,4 +488,4 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Conferido no navegador (celular 375px, sem enviar nada)**: página da Natália com o visual de app (etapas numeradas, títulos grandes); ao escolher "Banho de Gel - Mãos" aparecem o aviso "Arte Manual" com o botão da foto e a janela de adicionais (Pó cromado, Reposição de unha quebrada, Francesinha).
 * **Observado na configuração dela**: "Quantas? 1 unha" aparece no Banho de Gel e não na Reposição de unha quebrada — "Cobrar por quantidade" parece ligado no serviço errado. Avisado ao usuário.
 * **Ajuste pedido pelo usuário (28/11)**: com quantidade 1, o nome do serviço sai sem "(1 unha)" na mensagem do WhatsApp, no pedido de outros horários e no agendamento; "(3 unhas)" continua para 2 ou mais. Branch `fix/sem-quantidade-um`; `test:service-extras` 24/24; build aprovado.
-
+* **Deploy do ajuste**: merge em `main` (`a4a44af`), Vercel success; página da Natália 200. Não testado na tela.
