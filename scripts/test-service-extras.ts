@@ -25,7 +25,7 @@ assert("valor: R$ 15 × 3 = R$ 45", lineTotal(repo, 3) === 45);
 assert("valor de serviço comum ignora quantidade", lineTotal(mao, 4) === 45);
 assert("sem preço vale 0", lineTotal({ ...repo, preco: null }, 3) === 0);
 assert("nome com quantidade no plural", lineName(repo, 3) === "Reposição de unha quebrada (3 unhas)", lineName(repo, 3));
-assert("nome com quantidade no singular", lineName(repo, 1) === "Reposição de unha quebrada (1 unha)");
+assert("quantidade 1 não aparece no nome", lineName(repo, 1) === "Reposição de unha quebrada");
 assert("nome de serviço comum não muda", lineName(mao, 3) === "Mão tradicional");
 assert("unidade padrão é unha", unitLabel({ ...repo, unidadeQuantidade: "" }, 2) === "unhas");
 assert("plural: sessão → sessões, cor → cores, anel → aneis, item → itens",
