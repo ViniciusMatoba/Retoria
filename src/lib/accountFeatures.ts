@@ -8,7 +8,7 @@
 
 export type AccountFeature =
   | "servicosAdicionais" // serviços adicionais com janela na página pública (feito para a Natália, 25/11/2026)
-  | "visualApp" // página pública com cara de app: etapas numeradas, títulos grandes, tela de confirmação (Michele, 26/11/2026)
+  | "visualApp" // página pública com cara de app: etapas numeradas, títulos grandes, tela de confirmação (Michele, 26/11/2026; Natália autorizada em 28/11/2026)
   | "fotoArte" // aviso "Arte Manual" e foto da arte enviada como link no WhatsApp (Natália, 28/11/2026)
   | "quantidadePorServico"; // serviço cobrado por quantidade, ex.: R$ 15 por unha (Natália, 28/11/2026)
 
@@ -19,7 +19,7 @@ export const ACCOUNTS = {
 
 const ENABLED: Record<AccountFeature, string[]> = {
   servicosAdicionais: [ACCOUNTS.natalia],
-  visualApp: [ACCOUNTS.michele],
+  visualApp: [ACCOUNTS.michele, ACCOUNTS.natalia],
   fotoArte: [ACCOUNTS.natalia],
   quantidadePorServico: [ACCOUNTS.natalia],
 };

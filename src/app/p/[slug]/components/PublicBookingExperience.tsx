@@ -1301,6 +1301,17 @@ export default function PublicBookingExperience({
                       <dd className="text-[var(--theme-muted-text)] break-words">{clientObservacao.trim()}</dd>
                     </div>
                   )}
+                  {artNeeded && (
+                    <div>
+                      <dt className="font-bold">Foto da arte</dt>
+                      <dd className="text-[var(--theme-muted-text)] mt-1">
+                        {artPreview ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={artPreview} alt="Foto da arte escolhida" className="h-20 w-20 object-cover rounded-xl border border-[rgba(128,128,128,0.25)]" />
+                        ) : "Sem foto. Se quiser, volte e envie a foto da arte desejada."}
+                      </dd>
+                    </div>
+                  )}
                 </dl>
                 <div style={{ borderRadius: 16, ...noticeStyle }} className="flex items-start gap-2.5 px-3 py-2.5 text-xs">
                   <Info className="h-3.5 w-3.5 shrink-0 mt-0.5" style={{ color: corBrand }} />
