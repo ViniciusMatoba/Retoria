@@ -51,11 +51,14 @@ export function unitLabel(s: QuantityService, q: number): string {
 export const lineTotal = (s: QuantityService, q: unknown): number =>
   Math.round((s.preco ?? 0) * clampQuantity(s, q) * 100) / 100;
 
-/** Nome mostrado na mensagem e gravado no agendamento: "Reposição de unha quebrada (3 unhas)". */
+/**
+ * Nome mostrado na mensagem e gravado no agendamento: "Reposição de unha quebrada (3 unhas)".
+ * Com quantidade 1 fica só o nome do serviço (pedido do usuário em 28/11/2026: "(1 unha)" não deve aparecer).
+ */
 export function lineName(s: QuantityService, q: unknown): string {
   if (!isPerUnit(s)) return s.nome;
   const n = clampQuantity(s, q);
-  return `${s.nome} (${n} ${unitLabel(s, n)})`;
+  return n === 1 ? s.nome : `${s.nome} (${n} ${unitLabel(s, n)})`;
 }
 
 /** Nome da unidade digitado no cadastro: até 20 letras, padrão "unha". */
