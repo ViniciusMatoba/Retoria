@@ -54,6 +54,12 @@ Texto para a descrição dos serviços:
 
 ## Limitações conhecidas
 
-- **Reposição por unha**: o sistema não tem quantidade por serviço. A cliente marca uma vez; a Natália ajusta o valor no agendamento se forem mais unhas.
+- **Reposição por unha**: resolvido em 28/11/2026 com "Cobrar por quantidade" (ver abaixo).
 - **Foto e logo juntos**: a página pública mostra uma imagem só no topo. Mostrar as duas exige mudança no código.
 - **Arte manual**: sem preço fixo; o valor entra no agendamento depois de combinado.
+
+## Foto da arte e cobrança por unha (28/11/2026)
+
+- **Esmaltação em gel** e **Banho de gel**: no cadastro, ligar **"Pedir foto da arte"**. A cliente vê "Arte Manual - Consulte as possibilidades. Envie uma foto da arte desejada." e pode enviar a foto. O link da foto vai na mensagem do WhatsApp e aparece em Leads ("Ver foto da arte").
+- **Reposição de unha quebrada**: ligar **"Cobrar por quantidade"**, "Cobrado por" = unha, máximo = 10, preço R$ 15. A cliente escolhe quantas unhas e o valor é multiplicado.
+

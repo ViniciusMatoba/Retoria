@@ -3,6 +3,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Check, Plus, Sparkles, X } from "lucide-react";
 import { getBestTextColor } from "@/lib/themeUtils";
+import { clampQuantity, isPerUnit, lineTotal, maxQuantity, unitLabel } from "@/lib/serviceExtras";
+import { QuantityStepper } from "./ServiceExtrasControls";
 
 interface AddonOption {
   id: string;
@@ -10,6 +12,9 @@ interface AddonOption {
   descricaoCurta?: string;
   preco?: number | null;
   exibirPreco?: boolean;
+  cobrarPorQuantidade?: boolean;
+  unidadeQuantidade?: string | null;
+  quantidadeMax?: number | null;
 }
 
 interface ServiceAddonsModalProps {
@@ -18,7 +23,10 @@ interface ServiceAddonsModalProps {
   initialChosen: string[];
   primaryColor: string;
   cardRadius: number;
-  onConfirm: (chosenIds: string[]) => void;
+  /** Quantidade por serviço (novidade da Natália): mostra "Quantas?" no adicional cobrado por unidade */
+  quantityOn?: boolean;
+  initialQuantities?: Record<string, number>;
+  onConfirm: (chosenIds: string[], quantities?: Record<string, number>) => void;
 }
 
 const brl = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
@@ -26,9 +34,13 @@ const brl = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", c
 // Janela que aparece quando a cliente escolhe um serviço principal com adicionais.
 // Fechar (X, fundo ou Esc) mantém o serviço principal e a escolha que estava antes.
 export default function ServiceAddonsModal({
-  mainName, addons, initialChosen, primaryColor, cardRadius, onConfirm,
+  mainName, addons, initialChosen, primaryColor, cardRadius, quantityOn = false, initialQuantities = {}, onConfirm,
 }: ServiceAddonsModalProps) {
   const [chosen, setChosen] = useState<string[]>(initialChosen);
+  const [qtys, setQtys] = useState<Record<string, number>>(initialQuantities);
+  const perUnit = (a: AddonOption) => quantityOn && isPerUnit(a);
+  const qtyOf = (a: AddonOption) => (perUnit(a) ? clampQuantity(a, qtys[a.id]) : 1);
+  const priceOf = (a: AddonOption) => (perUnit(a) ? lineTotal(a, qtys[a.id]) : (a.preco ?? 0));
   const confirmRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => { confirmRef.current?.focus(); }, []);
@@ -39,7 +51,7 @@ export default function ServiceAddonsModal({
   }, [initialChosen, onConfirm]);
 
   const toggle = (id: string) => setChosen((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
-  const extra = addons.filter((a) => chosen.includes(a.id)).reduce((sum, a) => sum + (a.preco ?? 0), 0);
+  const extra = addons.filter((a) => chosen.includes(a.id)).reduce((sum, a) => sum + priceOf(a), 0);
   const showExtra = addons.some((a) => chosen.includes(a.id) && a.preco != null && (a.exibirPreco ?? true));
   const radius = Math.min(cardRadius, 28);
   const onPrimary = getBestTextColor(primaryColor);
@@ -77,8 +89,8 @@ export default function ServiceAddonsModal({
           {addons.map((a) => {
             const on = chosen.includes(a.id);
             return (
+              <div key={a.id}>
               <button
-                key={a.id}
                 type="button"
                 aria-pressed={on}
                 onClick={() => toggle(a.id)}
@@ -98,9 +110,19 @@ export default function ServiceAddonsModal({
                   {a.descricaoCurta && <span className="block text-xs text-[var(--theme-muted-text)] line-clamp-2">{a.descricaoCurta}</span>}
                 </span>
                 {a.preco != null && (a.exibirPreco ?? true) && (
-                  <span className="text-sm font-bold shrink-0" style={{ color: primaryColor }}>+ {brl(a.preco)}</span>
+                  <span className="text-sm font-bold shrink-0 text-right" style={{ color: primaryColor }}>
+                    + {brl(on ? priceOf(a) : a.preco)}
+                    {perUnit(a) && <span className="block text-[10px] font-semibold text-[var(--theme-muted-text)]">{brl(a.preco)} por {unitLabel(a, 1)}</span>}
+                  </span>
                 )}
               </button>
+              {on && perUnit(a) && (
+                <div className="mt-1.5 px-3 py-2 border" style={{ borderRadius: Math.min(radius, 18), borderColor: `${primaryColor}40` }}>
+                  <QuantityStepper value={qtyOf(a)} max={maxQuantity(a)} unitText={unitLabel(a, qtyOf(a))}
+                    onChange={(n) => setQtys((prev) => ({ ...prev, [a.id]: clampQuantity(a, n) }))} primaryColor={primaryColor} />
+                </div>
+              )}
+              </div>
             );
           })}
         </div>
@@ -109,7 +131,7 @@ export default function ServiceAddonsModal({
           <button
             ref={confirmRef}
             type="button"
-            onClick={() => onConfirm(chosen)}
+            onClick={() => onConfirm(chosen, qtys)}
             className="w-full py-3.5 px-4 font-semibold text-sm shadow-lg hover:brightness-110 active:scale-[0.98] transition-all"
             style={{ backgroundColor: primaryColor, color: onPrimary, borderRadius: 999, fontFamily: "var(--theme-body-font)" }}
           >

@@ -22,6 +22,8 @@ import {
 import PublicThemeProvider from "./PublicThemeProvider";
 import PublicServiceCard from "./PublicServiceCard";
 import ServiceAddonsModal from "./ServiceAddonsModal";
+import { ArtPhotoPicker, QuantityStepper, shrinkPhoto } from "./ServiceExtrasControls";
+import { clampQuantity, isPerUnit, lineName, lineTotal, maxQuantity, unitLabel, wantsArtPhoto, ART_MAX_BYTES } from "@/lib/serviceExtras";
 import { hasFeature } from "@/lib/accountFeatures";
 import { serviceAgendaMinutes, addonsFor, applyAddonChoice, hasMainService, isAddon, mainServices, removeMainService, selectedAddonsOf } from "@/lib/serviceAddons";
 import PublicProfessionalHeader from "./PublicProfessionalHeader";
@@ -95,6 +97,10 @@ export interface Service {
   imagemUpdatedAt?: number | null;
   adicional?: boolean;
   adicionaisIds?: string[] | null;
+  cobrarPorQuantidade?: boolean;
+  unidadeQuantidade?: string | null;
+  quantidadeMax?: number | null;
+  pedirFotoArte?: boolean;
 }
 
 export interface AvailableSlot {
@@ -261,6 +267,31 @@ export default function PublicBookingExperience({
   // O cabeçalho continua aceitando `coverImageUrl` para quando houver uma foto escolhida para a capa.
   const coverImageUrl: string | null = null;
 
+  // Quantidade por serviço (ex.: 3 unhas) e foto da arte: novidades da Natália (lib/accountFeatures)
+  const qtyOn = hasFeature(professional.id, "quantidadePorServico");
+  const artOn = hasFeature(professional.id, "fotoArte");
+  const [quantidades, setQuantidades] = useState<Record<string, number>>({});
+  const qtyOf = (s: Service) => (qtyOn ? clampQuantity(s, quantidades[s.id]) : 1);
+  const priceOf = (s: Service) => (qtyOn ? lineTotal(s, quantidades[s.id]) : (s.preco ?? 0));
+  const nameOf = (s: Service) => (qtyOn ? lineName(s, quantidades[s.id]) : s.nome);
+  const setQty = (s: Service, n: number) => setQuantidades(prev => ({ ...prev, [s.id]: clampQuantity(s, n) }));
+  const [artFile, setArtFile] = useState<Blob | null>(null);
+  const [artPreview, setArtPreview] = useState<string | null>(null);
+  const [artError, setArtError] = useState("");
+  const artNeeded = artOn && selectedServices.some(s => wantsArtPhoto(s));
+  const pickArt = async (file: File) => {
+    setArtError("");
+    const small = await shrinkPhoto(file);
+    if (small.size > ART_MAX_BYTES) { setArtError("A foto deve ter até 5 MB."); return; }
+    setArtPreview(prev => { if (prev) URL.revokeObjectURL(prev); return URL.createObjectURL(small); });
+    setArtFile(small);
+  };
+  const removeArt = () => {
+    setArtPreview(prev => { if (prev) URL.revokeObjectURL(prev); return null; });
+    setArtFile(null);
+    setArtError("");
+  };
+
   const toggleService = (service: Service) => {
     const adding = !selectedServices.some(s => s.id === service.id);
     if (!adding) {
@@ -277,7 +308,7 @@ export default function PublicBookingExperience({
     }
   };
 
-  const totalPreco = selectedServices.reduce((sum, s) => sum + (s.preco ?? 0), 0);
+  const totalPreco = selectedServices.reduce((sum, s) => sum + priceOf(s), 0);
   const totalDuracaoMin = selectedServices.reduce((sum, s) => sum + serviceAgendaMinutes(s, parseDuracaoMin), 0);
   const hasPrecoVisivel = selectedServices.some(s => s.preco != null && (s.exibirPreco ?? true));
 
@@ -452,7 +483,7 @@ export default function PublicBookingExperience({
   const handleRequestOtherTimes = () => {
     const message = buildOtherTimesMessage({
       template: professional.slotSuggestion?.requestMessage,
-      servicos: selectedServices.map(s => s.nome).join(", "),
+      servicos: selectedServices.map(nameOf).join(", "),
       desiredDate,
       desiredTime,
     });
@@ -501,6 +532,22 @@ export default function PublicBookingExperience({
     }
 
     try {
+      // Foto da arte (novidade da Natália): envia antes e manda só o id no agendamento
+      let fotoArteId: string | undefined;
+      let fotoArteLink = "";
+      if (artNeeded && artFile && !previewMode) {
+        const fd = new FormData();
+        fd.append("professionalId", activeProfessionalId ?? professional.id);
+        fd.append("foto", artFile, "arte.jpg");
+        const up = await fetch("/api/bookings/art-photo", { method: "POST", body: fd });
+        const upData = await up.json().catch(() => ({}));
+        if (!up.ok || !upData.fileId) {
+          throw new Error((upData.error || "Não foi possível enviar a foto da arte.") + " Você pode remover a foto e tentar de novo.");
+        }
+        fotoArteId = upData.fileId;
+        fotoArteLink = `${window.location.origin}${upData.link}`;
+      }
+
       // Tenta anexar token Bearer se o usuário estiver autenticado.
       // Se getIdToken falhar (token expirado), NÃO fazemos fallback silencioso:
       // enviamos o header com o token inválido e o servidor retornará 401.
@@ -517,7 +564,8 @@ export default function PublicBookingExperience({
         headers,
         body: JSON.stringify({
           professionalId: activeProfessionalId ?? professional.id,
-          servicos: selectedServices.map(s => ({ id: s.id })),
+          servicos: selectedServices.map(s => (qtyOn && isPerUnit(s) ? { id: s.id, quantidade: qtyOf(s) } : { id: s.id })),
+          fotoArteId,
           nome: useRegistered ? undefined : trimmedNome,
           usarCadastro: useRegistered ? true : undefined,
           telefone: formattedClientPhone,
@@ -567,9 +615,9 @@ export default function PublicBookingExperience({
       const linhasServicos = selectedServices.map(s => {
         const temPreco = s.preco != null && (s.exibirPreco ?? true);
         return temPreco
-          ? `• ${s.nome} — ${new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(s.preco!)}`
-          : `• ${s.nome}`;
-      }).join("\n");
+          ? `• ${nameOf(s)} — ${new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(priceOf(s))}`
+          : `• ${nameOf(s)}`;
+      }).join("\n") + (fotoArteLink ? `\n\nFoto da arte desejada: ${fotoArteLink}` : "");
 
       const totalLine = hasPrecoVisivel
         ? `\n\nTotal: ${new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(totalPreco)} · Duração estimada: ~${formatDuracao(totalDuracaoMin)}`
@@ -897,6 +945,16 @@ export default function PublicBookingExperience({
                           primaryColor={theme.primaryColor}
                           popular={service.id === popularId}
                         />
+                        {isSel && qtyOn && isPerUnit(service) && (
+                          <div className="mt-1.5 px-3 py-2 border" style={{ borderRadius: Math.min(theme.cardRadius, 16), borderColor: `${theme.primaryColor}40` }}>
+                            <QuantityStepper value={qtyOf(service)} max={maxQuantity(service)} unitText={unitLabel(service, qtyOf(service))}
+                              onChange={(n) => setQty(service, n)} primaryColor={theme.primaryColor} />
+                          </div>
+                        )}
+                        {isSel && artOn && wantsArtPhoto(service) && selectedServices.find(s => wantsArtPhoto(s))?.id === service.id && (
+                          <ArtPhotoPicker previewUrl={artPreview} onPick={pickArt} onRemove={removeArt}
+                            primaryColor={theme.primaryColor} radius={theme.cardRadius} error={artError} />
+                        )}
                         {offered.length > 0 && (
                           <button
                             type="button"
@@ -907,7 +965,7 @@ export default function PublicBookingExperience({
                             <Plus className="h-3.5 w-3.5 shrink-0" style={{ color: theme.primaryColor }} />
                             <span className="flex-1 min-w-0 truncate">
                               {chosenAddons.length > 0
-                                ? <>Adicionais: <span className="font-semibold">{chosenAddons.map(a => a.nome).join(", ")}</span></>
+                                ? <>Adicionais: <span className="font-semibold">{chosenAddons.map(nameOf).join(", ")}</span></>
                                 : <span className="text-[var(--theme-muted-text)]">Incluir adicionais</span>}
                             </span>
                             <span className="font-semibold shrink-0" style={{ color: theme.primaryColor }}>{chosenAddons.length > 0 ? "Alterar" : "Ver"}</span>
@@ -1222,8 +1280,8 @@ export default function PublicBookingExperience({
                     <dt className="font-bold">{selectedServices.length > 1 ? "Serviços" : "Serviço"}</dt>
                     {selectedServices.map(s => (
                       <dd key={s.id} className="flex justify-between gap-3 text-[var(--theme-muted-text)]">
-                        <span>{isAddon(s) ? "+ " : ""}{s.nome}</span>
-                        {s.preco != null && (s.exibirPreco ?? true) && <span>{brl(s.preco)}</span>}
+                        <span>{isAddon(s) ? "+ " : ""}{nameOf(s)}</span>
+                        {s.preco != null && (s.exibirPreco ?? true) && <span>{brl(priceOf(s))}</span>}
                       </dd>
                     ))}
                   </div>
@@ -1286,10 +1344,10 @@ export default function PublicBookingExperience({
                   <div className="space-y-1.5 pt-1">
                     {selectedServices.map(s => (
                       <p key={s.id} className="flex justify-between items-center">
-                        <span className="text-[var(--theme-muted-text)] flex items-center gap-1">{isAddon(s) ? <Plus className="h-3 w-3" /> : <Check className="h-3 w-3" />}{s.nome}</span>
+                        <span className="text-[var(--theme-muted-text)] flex items-center gap-1">{isAddon(s) ? <Plus className="h-3 w-3" /> : <Check className="h-3 w-3" />}{nameOf(s)}</span>
                         {s.preco != null && (s.exibirPreco ?? true) && (
                           <span className="font-semibold" style={{ color: theme.primaryColor }}>
-                            {new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(s.preco)}
+                            {new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(priceOf(s))}
                           </span>
                         )}
                       </p>
@@ -1532,8 +1590,11 @@ export default function PublicBookingExperience({
           initialChosen={selectedAddonsOf(addonsFor_, selectedServices, services).map(a => a.id)}
           primaryColor={theme.primaryColor}
           cardRadius={theme.cardRadius}
-          onConfirm={(ids) => {
+          quantityOn={qtyOn}
+          initialQuantities={quantidades}
+          onConfirm={(ids, qtys) => {
             setSelectedServices(prev => applyAddonChoice(prev, addonsFor_, ids, services));
+            if (qtys) setQuantidades(prev => ({ ...prev, ...qtys }));
             setAddonsFor(null);
           }}
         />

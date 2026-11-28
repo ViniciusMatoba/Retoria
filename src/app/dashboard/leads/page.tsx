@@ -28,6 +28,7 @@ interface Lead {
   dataEscolhida: string;
   horarioEscolhido: string;
   observacao?: string;
+  fotoArteUrl?: string; // link curto /arte/{prof}/{id} (novidade "fotoArte")
   status: LeadStatus;
   customerUid?: string;
   origem: string;
@@ -713,6 +714,12 @@ export default function DashboardHome() {
                             <span className="font-semibold text-[10px] text-slate-500 uppercase tracking-wide block mb-0.5">Obs:</span>
                             {lead.observacao}
                           </div>
+                        )}
+                        {lead.fotoArteUrl?.startsWith("/arte/") && (
+                          <a href={lead.fotoArteUrl} target="_blank" rel="noopener noreferrer"
+                            className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-amber-300 hover:text-amber-200 underline underline-offset-2">
+                            Ver foto da arte
+                          </a>
                         )}
                       </td>
 
