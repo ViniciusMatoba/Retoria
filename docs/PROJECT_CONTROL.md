@@ -484,4 +484,7 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Autorização do usuário**: "Pode incluir as melhorias no perfil do cliente, do que fizemos no da Michele" → chave `visualApp` ligada também na Natália (ADR 5).
 * **Ajuste**: a tela "Confirme seu agendamento" mostra a foto da arte (ou aviso de que não há foto) quando algum serviço pede a foto. Quantidade e valor já usavam o nome e o preço calculados.
 * **Testes**: `test:account-features` 8/8, `test:service-extras` 24/24, `test:service-addons` 24/24, `test:themes` 13/13, `test:customer-appointments` 25/25. **Build**: Aprovado. **Teste manual**: Não executado.
+* **Deploy**: merge em `main` (`6205639`), Vercel success. Páginas da Natália e da Michele 200.
+* **Conferido no navegador (celular 375px, sem enviar nada)**: página da Natália com o visual de app (etapas numeradas, títulos grandes); ao escolher "Banho de Gel - Mãos" aparecem o aviso "Arte Manual" com o botão da foto e a janela de adicionais (Pó cromado, Reposição de unha quebrada, Francesinha).
+* **Observado na configuração dela**: "Quantas? 1 unha" aparece no Banho de Gel e não na Reposição de unha quebrada — "Cobrar por quantidade" parece ligado no serviço errado. Avisado ao usuário.
 
