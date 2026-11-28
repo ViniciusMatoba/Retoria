@@ -15,6 +15,7 @@ import { useAppModal } from "@/components/ModalProvider";
 import { validateImageFile, buildVersionedImageUrl } from "../../../lib/themeUtils";
 import { ADDON_DURATION_LABEL, sanitizeAddonIds } from "@/lib/serviceAddons";
 import { hasFeature } from "@/lib/accountFeatures";
+import { DEFAULT_UNIT, QTY_DEFAULT_MAX, QTY_LIMIT, sanitizeMaxQuantity, sanitizeUnitName } from "@/lib/serviceExtras";
 
 interface Service {
   id: string;
@@ -34,6 +35,10 @@ interface Service {
   imagemUpdatedAt?: number | null;
   adicional?: boolean;
   adicionaisIds?: string[] | null;
+  cobrarPorQuantidade?: boolean;
+  unidadeQuantidade?: string | null;
+  quantidadeMax?: number | null;
+  pedirFotoArte?: boolean;
   // runtime only — which professional's subcollection this belongs to
   _profId?: string;
   _profNome?: string;
@@ -74,6 +79,21 @@ export default function ServicesPage() {
   // Adicional: não aparece na lista principal; é oferecido na janela de adicionais do serviço principal
   const [adicional, setAdicional] = useState(false);
   const [adicionaisIds, setAdicionaisIds] = useState<string[]>([]);
+  // Cobrar por quantidade (ex.: R$ 15 por unha) e pedir foto da arte: novidades da Natália (lib/accountFeatures)
+  const [cobrarPorQuantidade, setCobrarPorQuantidade] = useState(false);
+  const [unidadeQuantidade, setUnidadeQuantidade] = useState(DEFAULT_UNIT);
+  const [quantidadeMax, setQuantidadeMax] = useState(String(QTY_DEFAULT_MAX));
+  const [pedirFotoArte, setPedirFotoArte] = useState(false);
+  const qtyFeature = hasFeature(user?.uid, "quantidadePorServico");
+  const artFeature = hasFeature(user?.uid, "fotoArte");
+  const extrasPayload = () => ({
+    ...(qtyFeature ? {
+      cobrarPorQuantidade,
+      unidadeQuantidade: sanitizeUnitName(unidadeQuantidade),
+      quantidadeMax: sanitizeMaxQuantity(quantidadeMax),
+    } : {}),
+    ...(artFeature ? { pedirFotoArte } : {}),
+  });
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState("");
   const [imageAlt, setImageAlt] = useState("");
@@ -223,7 +243,8 @@ export default function ServicesPage() {
     setNome(""); setDescricaoCurta(""); setDuracaoEstimada("30 min");
     setDuracaoOption("30"); setDuracaoCustomMin("");
     setAtivo(true);
-    setPreco(""); setExibirPreco(true); setAdicional(false); setAdicionaisIds([]); setImageFile(null); setImagePreview(""); setImageAlt("");
+    setPreco(""); setExibirPreco(true); setAdicional(false); setAdicionaisIds([]);
+    setCobrarPorQuantidade(false); setUnidadeQuantidade(DEFAULT_UNIT); setQuantidadeMax(String(QTY_DEFAULT_MAX)); setPedirFotoArte(false); setImageFile(null); setImagePreview(""); setImageAlt("");
     setExistingImageUrl(""); setExistingImageStoragePath(""); setRemoveImageMarked(false);
     setError("");
   };
@@ -253,6 +274,10 @@ export default function ServicesPage() {
     setExibirPreco(service.exibirPreco ?? true);
     setAdicional(service.adicional === true);
     setAdicionaisIds(service.adicionaisIds ?? []);
+    setCobrarPorQuantidade(service.cobrarPorQuantidade === true);
+    setUnidadeQuantidade(service.unidadeQuantidade || DEFAULT_UNIT);
+    setQuantidadeMax(String(service.quantidadeMax ?? QTY_DEFAULT_MAX));
+    setPedirFotoArte(service.pedirFotoArte === true);
     setImageFile(null);
     setImagePreview(service.imagemUrl ? buildVersionedImageUrl(service.imagemUrl, service.imagemUpdatedAt) : "");
     setImageAlt(service.imagemAlt || "");
@@ -305,6 +330,7 @@ export default function ServicesPage() {
             exibirPreco,
             adicional,
             adicionaisIds: adicional ? [] : sanitizeAddonIds(adicionaisIds, serviceId),
+            ...extrasPayload(),
             ordem: Date.now(),
             createdAt: new Date(),
             updatedAt: new Date(),
@@ -322,6 +348,7 @@ export default function ServicesPage() {
           duracaoEstimada: adicional ? ADDON_DURATION_LABEL : duracaoEstimada.trim(), ativo, preco: precoNum, exibirPreco,
           adicional,
           adicionaisIds: adicional ? [] : sanitizeAddonIds(adicionaisIds, serviceId),
+          ...extrasPayload(),
           updatedAt: new Date(),
         });
       }
@@ -541,6 +568,16 @@ export default function ServicesPage() {
                     {service.ativo ? <ToggleRight className="h-6 w-6 text-emerald-500" /> : <ToggleLeft className="h-6 w-6 text-slate-600" />}
                   </button>
                 </div>
+                {(qtyFeature && service.cobrarPorQuantidade || artFeature && service.pedirFotoArte) && (
+                  <div className="flex flex-wrap gap-1.5 mb-2">
+                    {qtyFeature && service.cobrarPorQuantidade && (
+                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 text-emerald-300">Por {sanitizeUnitName(service.unidadeQuantidade)}</span>
+                    )}
+                    {artFeature && service.pedirFotoArte && (
+                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md border border-amber-500/30 bg-amber-500/10 text-amber-300">Pede foto da arte</span>
+                    )}
+                  </div>
+                )}
                 {(service.adicional || (service.adicionaisIds?.length ?? 0) > 0) && (
                   <div className="flex flex-wrap gap-1.5 mb-2">
                     {service.adicional ? (
@@ -739,6 +776,53 @@ export default function ServicesPage() {
                   className="h-4.5 w-4.5 rounded border-slate-800 bg-slate-950 text-indigo-600 focus:ring-indigo-500" />
                 <label htmlFor="ativo" className="text-sm font-semibold text-slate-350 cursor-pointer">Disponível para agendamento (Ativo)</label>
               </div>
+
+              {/* Cobrar por quantidade (novidade ligada só nas contas autorizadas: lib/accountFeatures) */}
+              {qtyFeature && (
+              <div className="space-y-3 border-t border-slate-800/60 pt-4">
+                <div className="flex items-center justify-between gap-3 px-4 py-3 bg-slate-950/60 border border-slate-800/60 rounded-xl">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-300">Cobrar por quantidade</p>
+                    <p className="text-xs text-slate-500 mt-0.5">Ex.: Reposição de unha quebrada, R$ 15 por unha. A cliente escolhe quantas e o valor é multiplicado.</p>
+                  </div>
+                  <button type="button" role="switch" aria-checked={cobrarPorQuantidade} aria-label="Cobrar por quantidade" onClick={() => setCobrarPorQuantidade(!cobrarPorQuantidade)}
+                    className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ${cobrarPorQuantidade ? "bg-pink-600" : "bg-slate-600"}`}>
+                    <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${cobrarPorQuantidade ? "translate-x-5" : "translate-x-0"}`} />
+                  </button>
+                </div>
+                {cobrarPorQuantidade && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Cobrado por</label>
+                      <input type="text" maxLength={20} value={unidadeQuantidade} onChange={(e) => setUnidadeQuantidade(e.target.value)} placeholder="unha"
+                        className="w-full px-3 py-2.5 bg-slate-950 border border-slate-800/80 rounded-xl focus:outline-none focus:border-pink-500 text-slate-100 text-sm" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Máximo</label>
+                      <input type="number" min={1} max={QTY_LIMIT} value={quantidadeMax} onChange={(e) => setQuantidadeMax(e.target.value)}
+                        className="w-full px-3 py-2.5 bg-slate-950 border border-slate-800/80 rounded-xl focus:outline-none focus:border-pink-500 text-slate-100 text-sm" />
+                    </div>
+                    <p className="col-span-2 text-[10px] text-slate-500 px-1">O preço acima é o valor de cada {sanitizeUnitName(unidadeQuantidade)}.</p>
+                  </div>
+                )}
+              </div>
+              )}
+
+              {/* Pedir foto da arte (novidade ligada só nas contas autorizadas: lib/accountFeatures) */}
+              {artFeature && (
+              <div className="border-t border-slate-800/60 pt-4">
+                <div className="flex items-center justify-between gap-3 px-4 py-3 bg-slate-950/60 border border-slate-800/60 rounded-xl">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-300">Pedir foto da arte</p>
+                    <p className="text-xs text-slate-500 mt-0.5">Ao escolher este serviço, a cliente vê &quot;Arte Manual - Consulte as possibilidades. Envie uma foto da arte desejada.&quot; e pode enviar a foto. O link da foto vai na mensagem do WhatsApp.</p>
+                  </div>
+                  <button type="button" role="switch" aria-checked={pedirFotoArte} aria-label="Pedir foto da arte" onClick={() => setPedirFotoArte(!pedirFotoArte)}
+                    className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ${pedirFotoArte ? "bg-pink-600" : "bg-slate-600"}`}>
+                    <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${pedirFotoArte ? "translate-x-5" : "translate-x-0"}`} />
+                  </button>
+                </div>
+              </div>
+              )}
 
               {/* Adicionais (novidade ligada só nas contas autorizadas: lib/accountFeatures) */}
               {hasFeature(user?.uid, "servicosAdicionais") && (

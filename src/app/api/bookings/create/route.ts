@@ -13,6 +13,8 @@ import { isRateLimited } from "@/lib/rateLimit";
 import { sendPushToProf } from "@/lib/sendPush";
 import { isFullName, normalizeName, maskName, FULL_NAME_ERROR } from "@/lib/nameUtils";
 import { serviceAgendaMinutes } from "@/lib/serviceAddons";
+import { hasFeature } from "@/lib/accountFeatures";
+import { artPublicPath, artStoragePath, clampQuantity, isValidArtFileId, lineName, lineTotal, wantsArtPhoto } from "@/lib/serviceExtras";
 import { parseServiceDurationMinutes, overlapsActiveLead, overlapsBusy, type LeadLike } from "@/lib/availability";
 import { getBusyIntervals } from "@/lib/googleCalendar";
 import { syncLeadEvent } from "@/lib/leadSync";
@@ -69,7 +71,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
 
     // 1. Strict payload validation
-    const allowedKeys = ["professionalId", "servicos", "serviceId", "nome", "telefone", "dataEscolhida", "horarioEscolhido", "observacao", "usarCadastro", "remarcarDe"];
+    const allowedKeys = ["professionalId", "servicos", "serviceId", "nome", "telefone", "dataEscolhida", "horarioEscolhido", "observacao", "usarCadastro", "remarcarDe", "fotoArteId"];
     const payloadKeys = Object.keys(body);
     const hasExtraKeys = payloadKeys.some(k => !allowedKeys.includes(k));
 
@@ -87,7 +89,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Aceita novo formato (servicos[]) ou legado (serviceId string)
-    let servicosInput: { id: string }[] = [];
+    let servicosInput: { id: string; quantidade?: unknown }[] = [];
     if (Array.isArray(body.servicos) && body.servicos.length > 0) {
       servicosInput = body.servicos;
     } else if (typeof body.serviceId === "string" && body.serviceId) {
@@ -102,6 +104,13 @@ export async function POST(req: NextRequest) {
     }
     // Deduplica mantendo ordem
     const servicoIds = [...new Map(servicosInput.map(s => [s.id, s])).keys()];
+    // Quantidade por serviço (ex.: 3 unhas); só vale para serviço que cobra por quantidade (conferido abaixo)
+    const quantidadePedida = new Map(servicosInput.map(s => [s.id, s.quantidade]));
+    // Foto da arte já enviada por /api/bookings/art-photo
+    const fotoArteId: string | null = body.fotoArteId == null ? null : body.fotoArteId;
+    if (fotoArteId !== null && !isValidArtFileId(fotoArteId)) {
+      return NextResponse.json({ error: "Foto da arte inválida." }, { status: 400 });
+    }
 
     // Type validation
     if (
@@ -233,17 +242,28 @@ export async function POST(req: NextRequest) {
       // Adicionais (Francesinha etc.) só entram junto com um serviço principal
       if (serviceSnaps.every(snap => snap.data()?.adicional === true)) throw new Error("only-addons");
 
+      // Novidades por conta (lib/accountFeatures): membro de equipe usa a conta do dono
+      const featureOwner = (profData?.parentProfessionalId as string | undefined) || professionalId;
+      const qtyOn = hasFeature(featureOwner, "quantidadePorServico");
+
       const servicosEnriquecidos = serviceSnaps.map((snap, i) => {
         const d = snap.data()!;
+        const base = { nome: d.nome as string, preco: (d.preco ?? null) as number | null, cobrarPorQuantidade: qtyOn && d.cobrarPorQuantidade === true, unidadeQuantidade: d.unidadeQuantidade, quantidadeMax: d.quantidadeMax };
+        const quantidade = clampQuantity(base, quantidadePedida.get(servicoIds[i]));
         return {
           id: servicoIds[i],
-          nome: d.nome as string,
-          preco: (d.preco ?? null) as number | null,
+          nome: lineName(base, quantidade),
+          preco: base.preco == null ? null : lineTotal(base, quantidade),
           exibirPreco: (d.exibirPreco ?? true) as boolean,
           duracaoEstimada: (d.duracaoEstimada || "30 min") as string,
           duracaoMin: serviceAgendaMinutes(d, parseServiceDurationMinutes),
+          ...(base.cobrarPorQuantidade ? { quantidade, precoUnitario: base.preco } : {}),
         };
       });
+      // Foto da arte: só na conta autorizada e quando algum serviço escolhido pede a foto
+      const fotoArte = fotoArteId && hasFeature(featureOwner, "fotoArte") && serviceSnaps.some(snap => wantsArtPhoto(snap.data() ?? {}))
+        ? { fotoArteUrl: artPublicPath(professionalId, fotoArteId), fotoArteStoragePath: artStoragePath(professionalId, fotoArteId) }
+        : {};
 
       const duration = servicosEnriquecidos.reduce((sum, s) => sum + s.duracaoMin, 0);
       const valorTotal = servicosEnriquecidos.reduce((sum, s) => sum + (s.preco ?? 0), 0);
@@ -341,6 +361,7 @@ export async function POST(req: NextRequest) {
         dataEscolhida,
         horarioEscolhido,
         observacao: trimmedObservacao,
+        ...fotoArte,
         status: "Novo",
         origem: "web-slug",
         duracaoAgendamento: duration,
