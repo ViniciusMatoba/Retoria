@@ -478,3 +478,10 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Pós-deploy (sem login)**: envio de foto na conta da Michele recusado ("indisponível"); na da Natália, arquivo que não é imagem recusado; link `/arte` inválido 404 e válido 302; páginas da Natália, da Michele e `/dashboard/services` 200.
 * **NÃO TESTADO**: envio real de foto (gravação no Storage pelo Admin SDK) e a tela com quantidade; depende de ligar as opções nos serviços da Natália.
 
+## Verificação 2026-11-28 (2)
+
+* **Branch**: `feat/visual-app-natalia` (a partir de `main` `02a20a1`). Backup prévio: `Documentos/Retoria-backups/Retoria-2026-11-28-visual-natalia.bundle` (verificado).
+* **Autorização do usuário**: "Pode incluir as melhorias no perfil do cliente, do que fizemos no da Michele" → chave `visualApp` ligada também na Natália (ADR 5).
+* **Ajuste**: a tela "Confirme seu agendamento" mostra a foto da arte (ou aviso de que não há foto) quando algum serviço pede a foto. Quantidade e valor já usavam o nome e o preço calculados.
+* **Testes**: `test:account-features` 8/8, `test:service-extras` 24/24, `test:service-addons` 24/24, `test:themes` 13/13, `test:customer-appointments` 25/25. **Build**: Aprovado. **Teste manual**: Não executado.
+

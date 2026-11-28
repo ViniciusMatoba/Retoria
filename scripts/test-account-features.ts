@@ -8,7 +8,10 @@ console.log("=== INICIANDO TESTES DE NOVIDADES POR CONTA ===");
 assert("serviços adicionais ligados na Natália", hasFeature(ACCOUNTS.natalia, "servicosAdicionais"));
 assert("serviços adicionais desligados em outra conta (Michele)", !hasFeature("outra-conta-qualquer", "servicosAdicionais"));
 assert("visual app ligado na Michele", hasFeature(ACCOUNTS.michele, "visualApp"));
-assert("visual app desligado na Natália", !hasFeature(ACCOUNTS.natalia, "visualApp"));
+assert("visual app ligado na Natália (autorizado em 28/11/2026)", hasFeature(ACCOUNTS.natalia, "visualApp"));
+assert("visual app desligado em conta sem autorização", !hasFeature("outra-conta-qualquer", "visualApp"));
+assert("foto da arte e quantidade só na Natália", hasFeature(ACCOUNTS.natalia, "fotoArte") && hasFeature(ACCOUNTS.natalia, "quantidadePorServico")
+  && !hasFeature(ACCOUNTS.michele, "fotoArte") && !hasFeature(ACCOUNTS.michele, "quantidadePorServico"));
 assert("serviços adicionais desligados na Michele", !hasFeature(ACCOUNTS.michele, "servicosAdicionais"));
 assert("sem conta: desligado", !hasFeature(undefined, "servicosAdicionais") && !hasFeature("", "servicosAdicionais"));
 console.log(`\n=== RESULTADO: ${passed} passaram, ${failed} falharam ===`);
