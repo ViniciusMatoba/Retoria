@@ -498,3 +498,4 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **TypeScript**: sem erros. **Testes**: todos os `test:*` aprovados; `test:phone-links` 10/10 (novo). **Build**: Aprovado (primeira tentativa parou com `spawn EPERM` do Windows depois de compilar; segunda aprovada com `.next` limpo). **Lint**: igual à `main`; arquivos novos sem problemas. **Governança**: OK.
 * **Não verificado**: vínculo real no banco (exige login da dona); conferir na homologação com a Rosangela.
 
+* **Deploy (2026-12-02)**: merge `e78da7d` em `main` com autorização do usuário ("Pode publicar"); Vercel success. Pós-deploy: `/`, `/dashboard/clientes` e `/p/michele-moraes-sobrancelhas` respondem 200; `/customers/links` sem login responde 401; consulta pelo número principal da Rosangela reconhece a cliente. **Status**: Implementado e Testado; falta vincular o 11964058934 no painel e homologar.
