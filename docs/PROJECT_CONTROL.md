@@ -489,3 +489,12 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Observado na configuração dela**: "Quantas? 1 unha" aparece no Banho de Gel e não na Reposição de unha quebrada — "Cobrar por quantidade" parece ligado no serviço errado. Avisado ao usuário.
 * **Ajuste pedido pelo usuário (28/11)**: com quantidade 1, o nome do serviço sai sem "(1 unha)" na mensagem do WhatsApp, no pedido de outros horários e no agendamento; "(3 unhas)" continua para 2 ou mais. Branch `fix/sem-quantidade-um`; `test:service-extras` 24/24; build aprovado.
 * **Deploy do ajuste**: merge em `main` (`a4a44af`), Vercel success; página da Natália 200. Não testado na tela.
+
+## Verificação 2026-12-02
+
+* **Branch**: `feat/telefones-vinculados` (a partir de `main` `86a8030`). Backup prévio: `Documentos/Retoria-backups/Retoria-2026-12-02.bundle`.
+* **Pedido**: cliente com 2 números (Rosangela Maciel Trindade: 11971754214 principal e 11964058934) num cadastro só. Decisão do usuário: manter os 2 números; principal 11971754214. Só para a Michele (ADR 5, chave `telefonesVinculados`).
+* **Alterações**: Clientes → Editar cadastro → "Outros números" (Vincular / Desvincular). Ao vincular, os agendamentos do outro número passam para o principal (`telefoneUsado` guarda o número usado), o cadastro duplicado sai, as notas são juntadas e entregas de brinde passam para o principal. Vínculo em `professionals/{pid}/phoneAliases/{outro}` (só Admin SDK). Agendamentos, consulta "Meus agendamentos", cancelamento e reconhecimento de cliente/taxa pela página pública usam o número principal quando a cliente digita o outro. Troca do número principal em Editar cadastro leva os vínculos junto.
+* **TypeScript**: sem erros. **Testes**: todos os `test:*` aprovados; `test:phone-links` 10/10 (novo). **Build**: Aprovado (primeira tentativa parou com `spawn EPERM` do Windows depois de compilar; segunda aprovada com `.next` limpo). **Lint**: igual à `main`; arquivos novos sem problemas. **Governança**: OK.
+* **Não verificado**: vínculo real no banco (exige login da dona); conferir na homologação com a Rosangela.
+

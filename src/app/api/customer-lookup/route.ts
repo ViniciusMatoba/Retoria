@@ -4,6 +4,7 @@ import { isRateLimited } from "@/lib/rateLimit";
 import { isFullName, maskName } from "@/lib/nameUtils";
 import { findPendingFee } from "@/lib/noShowFeeServer";
 import { readNoShowFeeSettings } from "@/lib/leadStatus";
+import { resolvePhone } from "@/lib/phoneLinksServer";
 
 // GET /api/customer-lookup?professionalId=...&phone=...
 // Reconhece cliente já cadastrado com ESTE profissional. Devolve só "Maria S." (nunca o nome completo).
@@ -17,10 +18,12 @@ export async function GET(req: NextRequest) {
   }
 
   const professionalId = req.nextUrl.searchParams.get("professionalId") ?? "";
-  const phone = (req.nextUrl.searchParams.get("phone") ?? "").replace(/\D/g, "");
-  if (!professionalId || phone.length < 10 || phone.length > 20) {
+  const typed = (req.nextUrl.searchParams.get("phone") ?? "").replace(/\D/g, "");
+  if (!professionalId || typed.length < 10 || typed.length > 20) {
     return NextResponse.json({ found: false }, { status: 200 });
   }
+  // Outro número da mesma cliente: consulta pelo número principal
+  const phone = await resolvePhone(professionalId, typed);
 
   try {
     const snap = await dbAdmin
