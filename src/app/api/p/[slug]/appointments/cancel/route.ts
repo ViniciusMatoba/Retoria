@@ -3,6 +3,7 @@ import { dbAdmin } from "@/lib/firebaseAdmin";
 import { isRateLimited } from "@/lib/rateLimit";
 import { formatDateFriendlySaoPaulo } from "@/lib/timezone";
 import { cancelByCustomer, professionalBelongsToSlug, SELF_SERVICE_ERRORS, SelfServiceError } from "@/lib/customerSelfService";
+import { resolvePhone } from "@/lib/phoneLinksServer";
 import { sendPushToProf } from "@/lib/sendPush";
 
 type Params = { params: Promise<{ slug: string }> };
@@ -37,7 +38,8 @@ export async function POST(req: NextRequest, { params }: Params) {
     if (!(await professionalBelongsToSlug(slug, pid))) {
       return NextResponse.json({ error: SELF_SERVICE_ERRORS["nao-encontrado"].message }, { status: 404, headers: NO_STORE });
     }
-    const lead = await cancelByCustomer(pid, id, phone);
+    // Outro número da mesma cliente: o agendamento está no número principal
+    const lead = await cancelByCustomer(pid, id, await resolvePhone(pid, phone));
 
     after(() =>
       sendPushToProf(pid, {

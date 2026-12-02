@@ -26,7 +26,8 @@
     "test:logo-centering": "npx tsx scripts/test-logo-centering.ts",
     "test:popular-service": "npx tsx scripts/test-popular-service.ts",
     "test:account-features": "npx tsx scripts/test-account-features.ts",
-    "check:governance": "node scripts/check-project-governance.mjs"
+    "check:governance": "node scripts/check-project-governance.mjs",
+    "test:phone-links": "npx tsx scripts/test-phone-links.ts"
   },
   "dependencies": {
     "@opentelemetry/api": "^1.9.1",

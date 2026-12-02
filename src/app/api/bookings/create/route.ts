@@ -14,6 +14,7 @@ import { sendPushToProf } from "@/lib/sendPush";
 import { isFullName, normalizeName, maskName, FULL_NAME_ERROR } from "@/lib/nameUtils";
 import { serviceAgendaMinutes } from "@/lib/serviceAddons";
 import { hasFeature } from "@/lib/accountFeatures";
+import { resolvePhone } from "@/lib/phoneLinksServer";
 import { artPublicPath, artStoragePath, clampQuantity, isValidArtFileId, lineName, lineTotal, wantsArtPhoto } from "@/lib/serviceExtras";
 import { parseServiceDurationMinutes, overlapsActiveLead, overlapsBusy, type LeadLike } from "@/lib/availability";
 import { getBusyIntervals } from "@/lib/googleCalendar";
@@ -134,10 +135,12 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const formattedPhone = telefone.replace(/\D/g, "");
-    if (formattedPhone.length < 10 || formattedPhone.length > 20) {
+    const typedPhone = telefone.replace(/\D/g, "");
+    if (typedPhone.length < 10 || typedPhone.length > 20) {
       return NextResponse.json({ error: "O telefone deve ter entre 10 e 20 dígitos." }, { status: 400 });
     }
+    // Outro número da mesma cliente (Clientes → outros números): o agendamento fica no número principal
+    const formattedPhone = await resolvePhone(professionalId, typedPhone);
 
     const trimmedObservacao = (observacao || "").trim();
     if (trimmedObservacao.length > 500) {
@@ -191,11 +194,11 @@ export async function POST(req: NextRequest) {
     if (!customerUid) {
       try {
         const customersRef = dbAdmin.collection("customerAccounts");
-        let querySnap = await customersRef.where("phone", "==", formattedPhone).limit(1).get();
+        let querySnap = await customersRef.where("phone", "==", typedPhone).limit(1).get();
         if (!querySnap.empty) {
           customerUid = querySnap.docs[0].id;
         } else {
-          const formattedFriendly = `(${formattedPhone.slice(0, 2)}) ${formattedPhone.slice(2, 7)}-${formattedPhone.slice(7)}`;
+          const formattedFriendly = `(${typedPhone.slice(0, 2)}) ${typedPhone.slice(2, 7)}-${typedPhone.slice(7)}`;
           querySnap = await customersRef.where("phone", "==", formattedFriendly).limit(1).get();
           if (!querySnap.empty) {
             customerUid = querySnap.docs[0].id;
@@ -354,6 +357,7 @@ export async function POST(req: NextRequest) {
         professionalId,
         nome: trimmedNome,
         telefone: formattedPhone,
+        ...(typedPhone !== formattedPhone ? { telefoneUsado: typedPhone } : {}),
         servicoEscolhido,
         serviceId,
         servicos: servicosEnriquecidos,
@@ -387,7 +391,7 @@ export async function POST(req: NextRequest) {
         const customerRef = dbAdmin.collection("customerAccounts").doc(customerUid);
         transaction.set(customerRef, {
           name: trimmedNome,
-          phone: formattedPhone,
+          phone: typedPhone,
           updatedAt: FieldValue.serverTimestamp(),
         }, { merge: true });
 

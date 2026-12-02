@@ -10,7 +10,8 @@ export type AccountFeature =
   | "servicosAdicionais" // serviços adicionais com janela na página pública (feito para a Natália, 25/11/2026)
   | "visualApp" // página pública com cara de app: etapas numeradas, títulos grandes, tela de confirmação (Michele, 26/11/2026; Natália autorizada em 28/11/2026)
   | "fotoArte" // aviso "Arte Manual" e foto da arte enviada como link no WhatsApp (Natália, 28/11/2026)
-  | "quantidadePorServico"; // serviço cobrado por quantidade, ex.: R$ 15 por unha (Natália, 28/11/2026)
+  | "quantidadePorServico" // serviço cobrado por quantidade, ex.: R$ 15 por unha (Natália, 28/11/2026)
+  | "telefonesVinculados"; // outros números da mesma cliente num cadastro só (Michele, 02/12/2026)
 
 export const ACCOUNTS = {
   natalia: "BwnqYAIn5PPqmWAG7DIVcLTQGC63", // Natália Coelho Unhas (/p/natalia-coelho-unhas)
@@ -22,6 +23,7 @@ const ENABLED: Record<AccountFeature, string[]> = {
   visualApp: [ACCOUNTS.michele, ACCOUNTS.natalia],
   fotoArte: [ACCOUNTS.natalia],
   quantidadePorServico: [ACCOUNTS.natalia],
+  telefonesVinculados: [ACCOUNTS.michele],
 };
 
 export const hasFeature = (ownerId: string | null | undefined, feature: AccountFeature): boolean =>

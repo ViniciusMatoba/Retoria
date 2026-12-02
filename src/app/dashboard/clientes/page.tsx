@@ -2,7 +2,8 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { collection, doc, getDocs, setDoc } from "firebase/firestore";
-import { BookUser, ChevronDown, ChevronUp, MessageCircle, Pencil, Search, Trophy, X } from "lucide-react";
+import { BookUser, ChevronDown, ChevronUp, Link2, MessageCircle, Pencil, Search, Trophy, X } from "lucide-react";
+import { hasFeature } from "@/lib/accountFeatures";
 import { db } from "@/lib/firebase";
 import { useAuth } from "../../providers";
 import { formatPhoneFriendly, getWhatsAppLink } from "@/lib/whatsapp";
@@ -25,6 +26,7 @@ interface CustomerRow {
   nome: string;
   telefone: string;
   lastBookingDate?: string;
+  outrosTelefones?: string[]; // outros números da mesma cliente (vinculados)
 }
 
 const formatDate = (d?: string) => {
@@ -60,6 +62,8 @@ export default function ClientesPage() {
   const [rankBy, setRankBy] = useState<"valor" | "atendimentos">("valor");
   const [periodDays, setPeriodDays] = useState<0 | 30 | 90 | 365>(0);
   const [editing, setEditing] = useState<CustomerRow | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const linksOn = hasFeature(user?.uid, "telefonesVinculados");
   const [segment, setSegment] = useState<Segment>("todos");
   const [sortBy, setSortBy] = useState<SortBy>("recentes");
 
@@ -100,8 +104,11 @@ export default function ClientesPage() {
           const phone = String(x.telefone ?? "").replace(/\D/g, "");
           if (!phone) return;
           const prev = byPhone.get(phone);
+          const outros = Array.isArray(x.outrosTelefones) ? (x.outrosTelefones as unknown[]).map((t) => String(t)) : [];
           if (!prev || (x.lastBookingDate ?? "") > (prev.lastBookingDate ?? "")) {
-            byPhone.set(phone, { id: phone, nome: x.nome ?? "", telefone: phone, lastBookingDate: x.lastBookingDate });
+            byPhone.set(phone, { id: phone, nome: x.nome ?? "", telefone: phone, lastBookingDate: x.lastBookingDate, outrosTelefones: [...new Set([...(prev?.outrosTelefones ?? []), ...outros])] });
+          } else if (outros.length) {
+            prev.outrosTelefones = [...new Set([...(prev.outrosTelefones ?? []), ...outros])];
           }
         });
         leadRows.forEach((l) => {
@@ -125,7 +132,7 @@ export default function ClientesPage() {
       }
     })();
     return () => { cancelled = true; };
-  }, [user]);
+  }, [user, reloadKey]);
 
   const leadsByPhone = useMemo(() => {
     const map = new Map<string, LeadRow[]>();
@@ -193,7 +200,7 @@ export default function ClientesPage() {
       if (segment === "sem-retorno" && !ins?.isInactive) return false;
       if (segment === "marcados" && !ins?.nextBooking) return false;
       if (!term) return true;
-      return c.nome.toLowerCase().includes(term) || (!!digits && c.telefone.includes(digits));
+      return c.nome.toLowerCase().includes(term) || (!!digits && (c.telefone.includes(digits) || (c.outrosTelefones ?? []).some((t) => t.includes(digits))));
     });
     if (sortBy === "nome") return [...rows].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
     if (sortBy === "gasto") return [...rows].sort((a, b) => (insights.get(b.telefone)?.spent ?? 0) - (insights.get(a.telefone)?.spent ?? 0));
@@ -384,6 +391,12 @@ export default function ClientesPage() {
                   >
                     <div className="font-semibold text-slate-200 truncate">{c.nome || "Sem nome"}</div>
                     <div className="text-xs text-slate-500 font-mono mt-0.5">{formatPhoneFriendly(c.telefone)}</div>
+                    {(c.outrosTelefones ?? []).length > 0 && (
+                      <div className="text-[11px] text-slate-500 font-mono mt-0.5 flex items-center gap-1">
+                        <Link2 className="h-3 w-3 shrink-0" />
+                        <span className="truncate">Outro nº: {(c.outrosTelefones ?? []).map(formatPhoneFriendly).join(", ")}</span>
+                      </div>
+                    )}
                     <div className="text-xs text-slate-500 mt-0.5">
                       {history.length} agendamento(s) · {done.length} concluído(s) · {canceled.length} cancelado(s) · Gasto: {brl(spent)}
                     </div>
@@ -489,6 +502,8 @@ export default function ClientesPage() {
       {editing && (
         <CustomerEditModal
           customer={editing}
+          linksOn={linksOn}
+          onLinksChanged={() => { setEditing(null); setLoading(true); setReloadKey((k) => k + 1); }}
           onClose={() => setEditing(null)}
           onSaved={(nome, telefone) => {
             const old = editing.telefone;
@@ -514,10 +529,14 @@ export default function ClientesPage() {
 // Alteração do nome e do telefone do cliente. Vale também para os agendamentos dele.
 function CustomerEditModal({
   customer,
+  linksOn = false,
+  onLinksChanged,
   onClose,
   onSaved,
 }: {
   customer: CustomerRow;
+  linksOn?: boolean;
+  onLinksChanged?: () => void;
   onClose: () => void;
   onSaved: (nome: string, telefone: string) => void;
 }) {
@@ -578,6 +597,7 @@ function CustomerEditModal({
           />
         </div>
         <p className="text-[11px] text-slate-500">O nome e o telefone também são atualizados nos agendamentos deste cliente.</p>
+        {linksOn && <OutrosTelefones customer={customer} onChanged={() => onLinksChanged?.()} />}
         {error && <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-300">{error}</div>}
         <div className="flex gap-2">
           <button type="button" onClick={onClose} className="flex-1 py-2.5 rounded-xl border border-slate-700 text-slate-200 text-xs font-bold">
@@ -588,6 +608,72 @@ function CustomerEditModal({
           </button>
         </div>
       </form>
+    </div>
+  );
+}
+
+// Outros números da mesma cliente: agendamentos feitos por eles ficam neste cadastro (novidade por conta).
+function OutrosTelefones({ customer, onChanged }: { customer: CustomerRow; onChanged: () => void }) {
+  const { user } = useAuth();
+  const [novo, setNovo] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const outros = customer.outrosTelefones ?? [];
+
+  const call = async (method: "POST" | "DELETE", outro: string) => {
+    if (!user) return;
+    if (method === "POST" && !window.confirm(`Juntar o número ${formatPhoneFriendly(outro.replace(/\D/g, ""))} ao cadastro de ${customer.nome || "esta cliente"}?\n\nOs agendamentos, notas e brindes desse número passam para este cadastro.`)) return;
+    if (method === "DELETE" && !window.confirm(`Desvincular ${formatPhoneFriendly(outro)}?\n\nOs agendamentos já juntados continuam neste cadastro. Novos agendamentos por esse número voltam a aparecer separados.`)) return;
+    setBusy(true);
+    setError("");
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch(`/api/professionals/${user.uid}/customers/links`, {
+        method,
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ principal: customer.telefone, outro }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Não foi possível salvar.");
+      setNovo("");
+      onChanged();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="rounded-2xl border border-slate-800 bg-slate-950/30 p-3 space-y-2">
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Outros números</p>
+        <p className="text-[11px] text-slate-500 mt-0.5">O número acima é o principal (recebe as mensagens). Agendamentos pelos outros números ficam neste cadastro.</p>
+      </div>
+      {outros.map((t) => (
+        <div key={t} className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 px-3 py-2">
+          <span className="text-sm font-mono text-slate-200">{formatPhoneFriendly(t)}</span>
+          <button type="button" disabled={busy} onClick={() => call("DELETE", t)} className="text-[11px] font-semibold text-slate-400 underline hover:text-slate-200 disabled:opacity-50">Desvincular</button>
+        </div>
+      ))}
+      <div className="flex gap-2">
+        <input
+          value={novo}
+          onChange={(e) => setNovo(e.target.value)}
+          inputMode="tel"
+          placeholder="Outro número com DDD"
+          className="min-w-0 flex-1 rounded-xl bg-slate-950/50 border border-slate-800 px-3 py-2 text-sm text-slate-200 font-mono focus:outline-none focus:border-indigo-500"
+        />
+        <button
+          type="button"
+          disabled={busy || novo.replace(/\D/g, "").length < 10}
+          onClick={() => call("POST", novo)}
+          className="shrink-0 rounded-xl bg-slate-700 hover:bg-slate-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-40"
+        >
+          {busy ? "Salvando..." : "Vincular"}
+        </button>
+      </div>
+      {error && <p className="text-xs text-red-300">{error}</p>}
     </div>
   );
 }

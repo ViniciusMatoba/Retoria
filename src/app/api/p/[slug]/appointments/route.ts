@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { dbAdmin } from "@/lib/firebaseAdmin";
+import { resolvePhone } from "@/lib/phoneLinksServer";
 import { isRateLimited } from "@/lib/rateLimit";
 import { getSaoPauloToday } from "@/lib/timezone";
 import { splitAppointments, type AppointmentSource } from "@/lib/customerAppointments";
@@ -24,8 +25,8 @@ export async function POST(req: NextRequest, { params }: Params) {
   try { body = await req.json(); } catch {
     return NextResponse.json({ error: "JSON inválido." }, { status: 400, headers: NO_STORE });
   }
-  const phone = typeof body.telefone === "string" ? body.telefone.replace(/\D/g, "") : "";
-  if (phone.length < 10 || phone.length > 20) {
+  const typed = typeof body.telefone === "string" ? body.telefone.replace(/\D/g, "") : "";
+  if (typed.length < 10 || typed.length > 20) {
     return NextResponse.json({ error: "Informe o WhatsApp com DDD." }, { status: 400, headers: NO_STORE });
   }
 
@@ -42,6 +43,8 @@ export async function POST(req: NextRequest, { params }: Params) {
       .where("professionalStatus", "==", "active")
       .get();
     const profIds: string[] = [ownerId, ...membersSnap.docs.map((d: QueryDocumentSnapshot) => d.id)];
+    // Outro número da mesma cliente: mostra os agendamentos do número principal
+    const phone = await resolvePhone(ownerId, typed);
 
     const snaps = await Promise.all(
       profIds.map((id) => dbAdmin.collection("professionals").doc(id).collection("leads").where("telefone", "==", phone).get())
