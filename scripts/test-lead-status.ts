@@ -38,6 +38,12 @@ function main() {
   assert("cancelado de horário que já passou continua na agenda", showsInAgenda(lead("Cancelado"), after));
   assert("cancelado futuro com horário liberado some", !showsInAgenda(lead("Cancelado"), before));
   assert("cancelado futuro mantido aparece", showsInAgenda(lead("Cancelado", { manterNaAgenda: true }), before));
+  // Agenda sem cancelados (Michele)
+  const hide = { ocultarCancelados: true };
+  assert("ocultar cancelados: cancelado que já passou some", !showsInAgenda(lead("Cancelado"), after, hide));
+  assert("ocultar cancelados: horário mantido continua", showsInAgenda(lead("Cancelado", { manterNaAgenda: true }), after, hide));
+  assert("ocultar cancelados: não compareceu e perdido continuam", showsInAgenda(lead("Não compareceu"), after, hide) && showsInAgenda(lead("Perdido"), after, hide));
+  assert("ocultar cancelados: ativo continua", showsInAgenda(lead("Agendado"), after, hide));
   assert("não compareceu passado aparece", showsInAgenda(lead("Não compareceu"), after));
   assert("liberado não segura o horário; mantido segura", !occupiesTime(lead("Perdido")) && occupiesTime(lead("Perdido", { manterNaAgenda: true })));
   assert("troca de serviço segura o horário", occupiesTime(lead("Troca de serviço")));

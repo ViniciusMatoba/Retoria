@@ -38,8 +38,12 @@ export const hasStarted = (l: StatusLead, nowMs: number) => {
 };
 
 // Aparece na agenda (Horários)?
-export const showsInAgenda = (l: StatusLead, nowMs: number) =>
-  !isInactiveStatus(l.status) || l.manterNaAgenda === true || hasStarted(l, nowMs);
+// ocultarCancelados (novidade por conta): "Cancelado" some da agenda, a não ser que a profissional tenha
+// escolhido manter o horário reservado (manterNaAgenda).
+export const showsInAgenda = (l: StatusLead, nowMs: number, opts?: { ocultarCancelados?: boolean }) => {
+  if (opts?.ocultarCancelados && l.status === "Cancelado" && l.manterNaAgenda !== true) return false;
+  return !isInactiveStatus(l.status) || l.manterNaAgenda === true || hasStarted(l, nowMs);
+};
 
 // Segura o horário (não deixa outro agendamento ocupar)?
 export const occupiesTime = (l: StatusLead) => !isInactiveStatus(l.status) || l.manterNaAgenda === true;
