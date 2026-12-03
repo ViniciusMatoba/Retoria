@@ -499,3 +499,11 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Não verificado**: vínculo real no banco (exige login da dona); conferir na homologação com a Rosangela.
 
 * **Deploy (2026-12-02)**: merge `e78da7d` em `main` com autorização do usuário ("Pode publicar"); Vercel success. Pós-deploy: `/`, `/dashboard/clientes` e `/p/michele-moraes-sobrancelhas` respondem 200; `/customers/links` sem login responde 401; consulta pelo número principal da Rosangela reconhece a cliente. **Status**: Implementado e Testado; falta vincular o 11964058934 no painel e homologar.
+
+## Verificação 2026-12-03
+
+* **Branch**: `feat/agenda-sem-cancelados` (a partir de `main` `e52e5f7`).
+* **Pedido**: tirar da agenda os agendamentos "Cancelado" (apareciam esmaecidos depois do horário). Só para a Michele (ADR 5, chave `ocultarCanceladosAgenda`).
+* **Alteração**: `showsInAgenda` aceita `{ ocultarCancelados }`; com a chave, "Cancelado" some da agenda (dia e mês), exceto se a profissional escolheu manter o horário reservado (`manterNaAgenda`). "Não compareceu" e "Perdido" continuam. Natália sem mudança.
+* **TypeScript**: sem erros. **Testes**: todos os `test:*` aprovados; `test:lead-status` 30/30. **Build**: Aprovado. **Lint**: igual à `main`. **Governança**: OK. **Não verificado**: agenda real (exige login).
+

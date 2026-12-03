@@ -5,6 +5,7 @@ import Link from "next/link";
 import LeadCardActions from "../components/LeadCardActions";
 import { askReleaseSlot } from "../components/ReleaseSlotDialog";
 import { isInactiveStatus, occupiesTime, shouldAskToRelease, showsInAgenda } from "@/lib/leadStatus";
+import { hasFeature } from "@/lib/accountFeatures";
 import TimeGridCalendar, { type TimeGridDay, type TimeGridEvent } from "../components/TimeGridCalendar";
 import {
   collection,
@@ -237,6 +238,8 @@ interface TeamMemberTab {
 
 export default function SlotsPage() {
   const { user, profile, refreshProfile } = useAuth();
+  // Agenda sem os cancelados (novidade ligada só nas contas autorizadas: lib/accountFeatures)
+  const agendaOpts = { ocultarCancelados: hasFeature(user?.uid, "ocultarCanceladosAgenda") };
   const { showConfirmationModal } = useAppModal();
   const [slots, setSlots] = useState<AvailableSlot[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1677,7 +1680,7 @@ export default function SlotsPage() {
     type Lead = (typeof leads)[number];
     const leadsByDate = new Map<string, Lead[]>();
     leads.forEach(l => {
-      if (!l.dataEscolhida || !showsInAgenda(l, nowMs)) return;
+      if (!l.dataEscolhida || !showsInAgenda(l, nowMs, agendaOpts)) return;
       const list = leadsByDate.get(l.dataEscolhida) ?? [];
       list.push(l);
       leadsByDate.set(l.dataEscolhida, list);
@@ -1751,7 +1754,7 @@ export default function SlotsPage() {
     const step = slotDuration > 0 ? slotDuration : 30;
 
     const leadRanges = leads
-      .filter(l => l.dataEscolhida === dateStr && showsInAgenda(l, nowMs) && (l.horarioInicio || l.horarioEscolhido))
+      .filter(l => l.dataEscolhida === dateStr && showsInAgenda(l, nowMs, agendaOpts) && (l.horarioInicio || l.horarioEscolhido))
       .map(l => {
         const start = timeToMinutes(l.horarioInicio || l.horarioEscolhido);
         return { lead: l, start, end: start + Math.max(getLeadDurationInMinutes(l, services, slotDuration), 15) };
