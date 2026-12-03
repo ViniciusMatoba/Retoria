@@ -506,4 +506,5 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Pedido**: tirar da agenda os agendamentos "Cancelado" (apareciam esmaecidos depois do horário). Só para a Michele (ADR 5, chave `ocultarCanceladosAgenda`).
 * **Alteração**: `showsInAgenda` aceita `{ ocultarCancelados }`; com a chave, "Cancelado" some da agenda (dia e mês), exceto se a profissional escolheu manter o horário reservado (`manterNaAgenda`). "Não compareceu" e "Perdido" continuam. Natália sem mudança.
 * **TypeScript**: sem erros. **Testes**: todos os `test:*` aprovados; `test:lead-status` 30/30. **Build**: Aprovado. **Lint**: igual à `main`. **Governança**: OK. **Não verificado**: agenda real (exige login).
+* **Deploy**: merge `f6b509f` na `main`, Vercel com status `success` em 2026-12-03; rota do painel responde 200. Falta homologar na agenda da Michele (exige login).
 
