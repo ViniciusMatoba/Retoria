@@ -516,3 +516,5 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Alteração**: rota temporária `POST /api/maintenance/license-token` volta, com chave nova (só o SHA-256 no código), para gerar o link de ativação. **Deve ser removida logo após o uso.**
 * **TypeScript**: sem erros. **Testes**: `test:themes` 13/13, `test:account-features` 8/8. **Build**: Aprovado. `test:rules` não executado (regras inalteradas).
 * **Pendente**: publicar, gerar o link, ativar, remover a rota, ligar as novidades com o uid da Sabrina em `src/lib/accountFeatures.ts`.
+* **Deploy da rota**: merge `9e6aa15` na `main`, Vercel success. Rota sem chave responde 404; com a chave gerou o link de ativação da Sabrina (Individual, 365 dias). Página `/ativar/<código>` responde 200.
+* **Rota removida** logo depois do uso (commit seguinte). Falta: ativar a conta e ligar `visualApp` e `ocultarCanceladosAgenda` com o uid dela.
