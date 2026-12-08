@@ -508,3 +508,11 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **TypeScript**: sem erros. **Testes**: todos os `test:*` aprovados; `test:lead-status` 30/30. **Build**: Aprovado. **Lint**: igual à `main`. **Governança**: OK. **Não verificado**: agenda real (exige login).
 * **Deploy**: merge `f6b509f` na `main`, Vercel com status `success` em 2026-12-03; rota do painel responde 200. Falta homologar na agenda da Michele (exige login).
 
+
+## Verificação 2026-12-08
+
+* **Branch**: `feat/sabrina-estetica` (a partir de `main` `5577904`). Backup prévio: tag `backup/antes-sabrina-2026-12-08` e `Documentos/Retoria-backups/Retoria-2026-12-08-antes-sabrina.bundle` (verificado).
+* **Pedido**: nova conta para Sabrina Gomes (procedimentos estéticos), no mesmo sistema, com conta própria. Decisões do usuário: ligar `visualApp` e `ocultarCanceladosAgenda` para ela; ativar com e-mail do usuário, como na Natália, e trocar depois; tema provisório (sugestão: "Essência Elegante"); nome do negócio a definir.
+* **Alteração**: rota temporária `POST /api/maintenance/license-token` volta, com chave nova (só o SHA-256 no código), para gerar o link de ativação. **Deve ser removida logo após o uso.**
+* **TypeScript**: sem erros. **Testes**: `test:themes` 13/13, `test:account-features` 8/8. **Build**: Aprovado. `test:rules` não executado (regras inalteradas).
+* **Pendente**: publicar, gerar o link, ativar, remover a rota, ligar as novidades com o uid da Sabrina em `src/lib/accountFeatures.ts`.
