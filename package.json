@@ -27,7 +27,8 @@
     "test:popular-service": "npx tsx scripts/test-popular-service.ts",
     "test:account-features": "npx tsx scripts/test-account-features.ts",
     "check:governance": "node scripts/check-project-governance.mjs",
-    "test:phone-links": "npx tsx scripts/test-phone-links.ts"
+    "test:phone-links": "npx tsx scripts/test-phone-links.ts",
+    "test:calendar-event": "npx tsx scripts/test-calendar-event.ts"
   },
   "dependencies": {
     "@opentelemetry/api": "^1.9.1",

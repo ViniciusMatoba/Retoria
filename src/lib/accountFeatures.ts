@@ -12,7 +12,8 @@ export type AccountFeature =
   | "fotoArte" // aviso "Arte Manual" e foto da arte enviada como link no WhatsApp (Natália, 28/11/2026)
   | "quantidadePorServico" // serviço cobrado por quantidade, ex.: R$ 15 por unha (Natália, 28/11/2026)
   | "telefonesVinculados" // outros números da mesma cliente num cadastro só (Michele, 02/12/2026)
-  | "ocultarCanceladosAgenda"; // agendamentos cancelados não aparecem na agenda (Michele, 03/12/2026)
+  | "ocultarCanceladosAgenda" // agendamentos cancelados não aparecem na agenda (Michele, 03/12/2026)
+  | "salvarNaAgenda"; // botão "Salvar na agenda do celular" depois de agendar (Michele, 08/12/2026)
 
 export const ACCOUNTS = {
   natalia: "BwnqYAIn5PPqmWAG7DIVcLTQGC63", // Natália Coelho Unhas (/p/natalia-coelho-unhas)
@@ -26,6 +27,7 @@ const ENABLED: Record<AccountFeature, string[]> = {
   quantidadePorServico: [ACCOUNTS.natalia],
   telefonesVinculados: [ACCOUNTS.michele],
   ocultarCanceladosAgenda: [ACCOUNTS.michele],
+  salvarNaAgenda: [ACCOUNTS.michele],
 };
 
 export const hasFeature = (ownerId: string | null | undefined, feature: AccountFeature): boolean =>

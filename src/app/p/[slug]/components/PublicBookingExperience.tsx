@@ -18,6 +18,7 @@ import {
   Info,
   Plus,
   ArrowLeft,
+  CalendarPlus,
 } from "lucide-react";
 import PublicThemeProvider from "./PublicThemeProvider";
 import PublicServiceCard from "./PublicServiceCard";
@@ -34,7 +35,8 @@ import { DESIRED_HOURS, buildOtherTimesMessage } from "@/lib/otherTimesMessage";
 import { getWhatsAppLink, maskPhone } from "@/lib/whatsapp";
 import { brl, noShowFeeMessage } from "@/lib/leadStatus";
 import { isTooSoonForPublicBooking, getSaoPauloToday, timeToMinutes, minutesToTime } from "@/lib/timezone";
-import type { PublicAddress, ServiceLocationType } from "@/lib/contactUtils";
+import { formatPublicAddress, type PublicAddress, type ServiceLocationType } from "@/lib/contactUtils";
+import { googleCalendarUrl, icsUrl, prefersIcs, readCalendarEvent, type CalendarEventInput } from "@/lib/calendarEvent";
 import { auth } from "@/lib/firebase";
 
 // ── Duration helpers ──────────────────────────────────────────────────────────
@@ -226,6 +228,9 @@ export default function PublicBookingExperience({
   const [rescheduleOf, setRescheduleOf] = useState<{ id: string; data: string; horario: string } | null>(null);
   const [rebookNotice, setRebookNotice] = useState("");
   const [wasRescheduled, setWasRescheduled] = useState(false);
+  // "Salvar na agenda do celular" (novidade da Michele)
+  const calendarOn = hasFeature(professional.id, "salvarNaAgenda");
+  const [calendarEvent, setCalendarEvent] = useState<CalendarEventInput | null>(null);
 
   const startRebook = (request: RebookRequest) => {
     setError("");
@@ -628,6 +633,19 @@ export default function PublicBookingExperience({
         ? `Olá, meu nome é ${trimmedNome}. Remarquei meu horário de ${oldDay} às ${rescheduleOf.horario} para ${friendlyDate} às ${selectedSlot.horario}:\n\n${linhasServicos}${totalLine}`
         : `Olá, meu nome é ${trimmedNome}. Gostaria de verificar disponibilidade para ${friendlyDate} às ${selectedSlot.horario}:\n\n${linhasServicos}${totalLine}`;
       setWasRescheduled(!!rescheduleOf);
+      if (calendarOn) {
+        const quem = professional.nomeNegocio || professional.nome;
+        const endereco = professional.showPublicAddress ? formatPublicAddress(professional.publicAddress) : "";
+        setCalendarEvent(readCalendarEvent({
+          titulo: `${selectedServices.map(nameOf).join(", ")} – ${quem}`,
+          data: selectedSlot.data,
+          horario: selectedSlot.horario,
+          duracaoMin: totalDuracaoMin,
+          local: endereco,
+          descricao: `Pedido enviado pelo WhatsApp. ${quem} confirma o horário com você.
+Para remarcar ou cancelar: ${window.location.origin}/p/${professional.slugPublico}`,
+        }));
+      }
       setRescheduleOf(null);
       const redirectUrl = getWhatsAppLink(activeWhatsapp ?? professional.telefoneWhatsapp, message);
       setWhatsappUrl(redirectUrl);
@@ -1490,6 +1508,20 @@ export default function PublicBookingExperience({
                     <p className="text-xs text-[var(--theme-muted-text)]">
                       O WhatsApp abrirá com a mensagem já preenchida. Basta enviar.
                     </p>
+                    {calendarOn && calendarEvent && (() => {
+                      const useIcs = typeof navigator !== "undefined" && prefersIcs(navigator.userAgent);
+                      return (
+                        <a
+                          href={useIcs ? icsUrl(calendarEvent) : googleCalendarUrl(calendarEvent)}
+                          target={useIcs ? undefined : "_blank"}
+                          rel="noopener noreferrer"
+                          className={`w-full py-3 px-4 border font-semibold text-sm transition-all flex items-center justify-center gap-2 active:scale-[0.98] ${btnRadiusClass}`}
+                          style={{ borderColor: corBrand, color: "var(--theme-text)" }}
+                        >
+                          <CalendarPlus className="h-5 w-5" style={{ color: corBrand }} /><span>Salvar na agenda do celular</span>
+                        </a>
+                      );
+                    })()}
                   </div>
                 )}
               </div>
