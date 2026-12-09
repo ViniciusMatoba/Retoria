@@ -2,8 +2,10 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { collection, doc, getDocs, setDoc } from "firebase/firestore";
-import { BookUser, ChevronDown, ChevronUp, Link2, MessageCircle, Pencil, Search, Trophy, X } from "lucide-react";
+import Link from "next/link";
+import { BookUser, ChevronDown, ChevronRight, ChevronUp, Link2, MessageCircle, Pencil, Search, Trophy, X } from "lucide-react";
 import { hasFeature } from "@/lib/accountFeatures";
+import { agendaLeadHref } from "@/lib/agendaLink";
 import { db } from "@/lib/firebase";
 import { useAuth } from "../../providers";
 import { formatPhoneFriendly, getWhatsAppLink } from "@/lib/whatsapp";
@@ -64,6 +66,8 @@ export default function ClientesPage() {
   const [editing, setEditing] = useState<CustomerRow | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const linksOn = hasFeature(user?.uid, "telefonesVinculados");
+  // Tocar no histórico abre o agendamento na Agenda (novidade da Michele)
+  const openLeadOn = hasFeature(user?.uid, "abrirAgendamentoClientes");
   const [segment, setSegment] = useState<Segment>("todos");
   const [sortBy, setSortBy] = useState<SortBy>("recentes");
 
@@ -476,17 +480,34 @@ export default function ClientesPage() {
                         <p className="text-xs text-slate-500">Nenhum agendamento encontrado.</p>
                       ) : (
                         <div className="divide-y divide-slate-800/60 rounded-xl border border-slate-800">
-                          {history.map((l) => (
-                            <div key={l.id} className="flex items-center justify-between gap-3 p-3 text-sm">
-                              <div className="min-w-0">
-                                <div className="text-slate-200 truncate">{l.servicoEscolhido || "Serviço"}</div>
-                                <div className="text-xs text-slate-500">{formatDate(l.dataEscolhida)} às {l.horarioEscolhido}{l.valorTotal > 0 ? ` · ${brl(l.valorTotal)}` : ""}</div>
-                              </div>
-                              <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${STATUS_STYLE[l.status] ?? STATUS_STYLE.Novo}`}>
-                                {l.status}
-                              </span>
-                            </div>
-                          ))}
+                          {history.map((l) => {
+                            const inner = (
+                              <>
+                                <div className="min-w-0">
+                                  <div className="text-slate-200 truncate">{l.servicoEscolhido || "Serviço"}</div>
+                                  <div className="text-xs text-slate-500">{formatDate(l.dataEscolhida)} às {l.horarioEscolhido}{l.valorTotal > 0 ? ` · ${brl(l.valorTotal)}` : ""}</div>
+                                </div>
+                                <span className="flex shrink-0 items-center gap-1.5">
+                                  <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${STATUS_STYLE[l.status] ?? STATUS_STYLE.Novo}`}>
+                                    {l.status}
+                                  </span>
+                                  {openLeadOn && <ChevronRight className="h-4 w-4 text-slate-500" aria-hidden="true" />}
+                                </span>
+                              </>
+                            );
+                            return openLeadOn ? (
+                              <Link
+                                key={l.id}
+                                href={agendaLeadHref(l.id)}
+                                aria-label={`Abrir agendamento de ${formatDate(l.dataEscolhida)} às ${l.horarioEscolhido}`}
+                                className="flex items-center justify-between gap-3 p-3 text-sm transition-colors hover:bg-slate-800/40 first:rounded-t-xl last:rounded-b-xl"
+                              >
+                                {inner}
+                              </Link>
+                            ) : (
+                              <div key={l.id} className="flex items-center justify-between gap-3 p-3 text-sm">{inner}</div>
+                            );
+                          })}
                         </div>
                       )}
                     </div>

@@ -14,6 +14,7 @@ assert("foto da arte e quantidade só na Natália", hasFeature(ACCOUNTS.natalia,
   && !hasFeature(ACCOUNTS.michele, "fotoArte") && !hasFeature(ACCOUNTS.michele, "quantidadePorServico"));
 assert("serviços adicionais desligados na Michele", !hasFeature(ACCOUNTS.michele, "servicosAdicionais"));
 assert("salvar na agenda só na Michele", hasFeature(ACCOUNTS.michele, "salvarNaAgenda") && !hasFeature(ACCOUNTS.natalia, "salvarNaAgenda"));
+assert("abrir agendamento pelos clientes só na Michele", hasFeature(ACCOUNTS.michele, "abrirAgendamentoClientes") && !hasFeature(ACCOUNTS.natalia, "abrirAgendamentoClientes"));
 assert("sem conta: desligado", !hasFeature(undefined, "servicosAdicionais") && !hasFeature("", "servicosAdicionais"));
 console.log(`\n=== RESULTADO: ${passed} passaram, ${failed} falharam ===`);
 if (failed > 0) process.exit(1);
