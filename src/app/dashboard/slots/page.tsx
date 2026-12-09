@@ -6,6 +6,7 @@ import LeadCardActions from "../components/LeadCardActions";
 import { askReleaseSlot } from "../components/ReleaseSlotDialog";
 import { isInactiveStatus, occupiesTime, shouldAskToRelease, showsInAgenda } from "@/lib/leadStatus";
 import { hasFeature } from "@/lib/accountFeatures";
+import { readLeadParam } from "@/lib/agendaLink";
 import TimeGridCalendar, { type TimeGridDay, type TimeGridEvent } from "../components/TimeGridCalendar";
 import {
   collection,
@@ -352,6 +353,9 @@ export default function SlotsPage() {
   const [slotActionId, setSlotActionId] = useState<string | null>(null);
   // Bloco tocado na grade das visões Dia/Semana (abre o painel de detalhes)
   const [gridSelection, setGridSelection] = useState<{ type: "lead" | "slot"; id: string } | null>(null);
+  // Vindo de Clientes (?lead=): abre o agendamento no dia dele (novidade da Michele).
+  // Aplicado quando os agendamentos chegam (listener abaixo).
+  const pendingOpenLeadRef = React.useRef<string | null>(typeof window === "undefined" ? null : readLeadParam(window.location.search));
   const swipeStartRef = React.useRef<{ x: number; y: number; t: number } | null>(null);
   const [swipeDir, setSwipeDir] = useState<1 | -1 | 0>(0);
   const [editStatus, setEditStatus] = useState("Agendado");
@@ -510,6 +514,16 @@ export default function SlotsPage() {
         leadsList.push({ id: doc.id, ...doc.data() });
       });
       setLeads(leadsList);
+      const wanted = pendingOpenLeadRef.current;
+      const lead = wanted && hasFeature(activeProfId, "abrirAgendamentoClientes") ? leadsList.find((l) => l.id === wanted) : null;
+      if (lead) {
+        pendingOpenLeadRef.current = null;
+        setActiveTab("agenda");
+        if (lead.dataEscolhida) setCalendarRefDate(lead.dataEscolhida);
+        setCalendarView("day");
+        setGridSelection({ type: "lead", id: lead.id });
+        window.history.replaceState(null, "", window.location.pathname);
+      }
     }, (err) => {
       console.error("Error loading leads:", err);
     });
