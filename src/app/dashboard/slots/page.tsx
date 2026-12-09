@@ -353,9 +353,8 @@ export default function SlotsPage() {
   const [slotActionId, setSlotActionId] = useState<string | null>(null);
   // Bloco tocado na grade das visões Dia/Semana (abre o painel de detalhes)
   const [gridSelection, setGridSelection] = useState<{ type: "lead" | "slot"; id: string } | null>(null);
-  // Vindo de Clientes (?lead=): abre o agendamento no dia dele (novidade da Michele).
-  // Aplicado quando os agendamentos chegam (listener abaixo).
-  const pendingOpenLeadRef = React.useRef<string | null>(typeof window === "undefined" ? null : readLeadParam(window.location.search));
+  // Abre a tela de alterar agendamento a partir do listener (vindo de Clientes); aponta para handleOpenEditModal
+  const openEditRef = React.useRef<((lead: { id: string }) => void) | null>(null);
   const swipeStartRef = React.useRef<{ x: number; y: number; t: number } | null>(null);
   const [swipeDir, setSwipeDir] = useState<1 | -1 | 0>(0);
   const [editStatus, setEditStatus] = useState("Agendado");
@@ -514,15 +513,17 @@ export default function SlotsPage() {
         leadsList.push({ id: doc.id, ...doc.data() });
       });
       setLeads(leadsList);
-      const wanted = pendingOpenLeadRef.current;
-      const lead = wanted && hasFeature(activeProfId, "abrirAgendamentoClientes") ? leadsList.find((l) => l.id === wanted) : null;
+      // Vindo de Clientes (?lead=): abre a tela de alterar o agendamento, com a agenda no dia dele
+      // (novidade da Michele). O endereço é lido aqui, quando os agendamentos chegam: na troca de
+      // página o endereço novo ainda não existe durante a primeira renderização.
+      const wanted = hasFeature(activeProfId, "abrirAgendamentoClientes") ? readLeadParam(window.location.search) : null;
+      const lead = wanted ? leadsList.find((l) => l.id === wanted) : null;
       if (lead) {
-        pendingOpenLeadRef.current = null;
+        window.history.replaceState(null, "", window.location.pathname);
         setActiveTab("agenda");
         if (lead.dataEscolhida) setCalendarRefDate(lead.dataEscolhida);
         setCalendarView("day");
-        setGridSelection({ type: "lead", id: lead.id });
-        window.history.replaceState(null, "", window.location.pathname);
+        openEditRef.current?.(lead);
       }
     }, (err) => {
       console.error("Error loading leads:", err);
@@ -1506,6 +1507,7 @@ export default function SlotsPage() {
     setEditError("");
     setShowEditModal(true);
   };
+  useEffect(() => { openEditRef.current = handleOpenEditModal; });
 
   const handleEditServiceSelect = (serviceId: string) => {
     setEditServicoId(serviceId);
