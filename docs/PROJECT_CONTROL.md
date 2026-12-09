@@ -546,3 +546,4 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Correção**: leitura do `?lead=` dentro do listener dos agendamentos; abre a tela de edição (`handleOpenEditModal`) com a agenda no dia dele.
 * **TypeScript**: sem erros. **Testes**: todos os `test:*` aprovados. **Build**: Aprovado. **Lint**: Agenda 57/57, igual à `main`. **Governança**: OK.
 * **Não verificado**: o clique com login (painel exige conta).
+* **Deploy**: merge `f9a84f9` na `main`, Vercel `success` em 2026-12-09. Clientes e Agenda respondem 200 em produção. Falta homologar o clique com login.
