@@ -29,7 +29,8 @@
     "check:governance": "node scripts/check-project-governance.mjs",
     "test:phone-links": "npx tsx scripts/test-phone-links.ts",
     "test:calendar-event": "npx tsx scripts/test-calendar-event.ts",
-    "test:agenda-link": "npx tsx scripts/test-agenda-link.ts"
+    "test:agenda-link": "npx tsx scripts/test-agenda-link.ts",
+    "test:attend-all": "npx tsx scripts/test-attend-all.ts"
   },
   "dependencies": {
     "@opentelemetry/api": "^1.9.1",

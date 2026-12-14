@@ -7,6 +7,7 @@ import { askReleaseSlot } from "../components/ReleaseSlotDialog";
 import { isInactiveStatus, occupiesTime, shouldAskToRelease, showsInAgenda } from "@/lib/leadStatus";
 import { hasFeature } from "@/lib/accountFeatures";
 import { readLeadParam } from "@/lib/agendaLink";
+import { attendAllDescription, runAttendAll, splitAttendable } from "@/lib/attendAll";
 import TimeGridCalendar, { type TimeGridDay, type TimeGridEvent } from "../components/TimeGridCalendar";
 import {
   collection,
@@ -47,6 +48,7 @@ import {
   Plus,
   Trash2,
   Check,
+  CheckCheck,
   X,
   Loader2,
   AlertCircle,
@@ -1265,6 +1267,44 @@ export default function SlotsPage() {
     });
   };
 
+  // Marca como Atendido, de uma vez, os agendamentos do dia que já começaram (novidade da Michele).
+  // Usa a mesma rota da troca de status individual, que atualiza também o histórico da cliente.
+  const handleAttendAll = (dateStr: string) => {
+    if (!user) return;
+    const { ready, upcoming } = splitAttendable(leads, dateStr, currentEpoch());
+    if (ready.length === 0) return;
+    showConfirmationModal({
+      title: "Atender todos",
+      description: attendAllDescription(ready, upcoming, formatDate(dateStr)),
+      confirmLabel: "Marcar todos",
+      cancelLabel: "Voltar",
+      variant: "info",
+      onConfirm: async () => {
+        setError("");
+        setSuccess("");
+        setSlotActionId(`day-${dateStr}`);
+        try {
+          const token = await user.getIdToken();
+          const { done, failed } = await runAttendAll(ready, async (lead) => {
+            const res = await fetch(`/api/professionals/${activeProfId}/leads/${lead.id}/status`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+              body: JSON.stringify({ status: "Atendido" }),
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          });
+          if (done.length > 0) setSuccess(`${done.length} agendamento(s) de ${formatDate(dateStr)} marcado(s) como Atendido.`);
+          if (failed.length > 0) setError(`Não foi possível marcar: ${failed.map((l) => l.nome || "Sem nome").join(", ")}. Tente de novo ou mude um por um.`);
+        } catch (err) {
+          console.error("Error attending all:", err);
+          setError("Erro ao marcar os agendamentos como Atendido.");
+        } finally {
+          setSlotActionId(null);
+        }
+      },
+    });
+  };
+
   // Aviso no topo quando o Google Agenda precisa ser reconectado (o cartão de integração fica no fim da página)
   useEffect(() => {
     if (!user) return;
@@ -2073,13 +2113,28 @@ export default function SlotsPage() {
     const freeToBlock = daySlots.filter(s => s.disponivel && !isPastDateTimeSaoPaulo(dateStr, s.horario)).length;
     const manuallyBlocked = daySlots.filter(s => !s.disponivel && s.bloqueadoManual).length;
     const dayBusy = slotActionId === `day-${dateStr}`;
+    // Só na própria agenda: a rota de status não aceita alterar a agenda de outro profissional
+    const toAttend = hasFeature(user?.uid, "atenderTodos") && activeProfId === user?.uid
+      ? splitAttendable(leads, dateStr, currentEpoch()).ready.length
+      : 0;
 
     // A data do dia já aparece na barra do calendário, acima da grade
     return (
       <div>
         {renderMovingBanner()}
-        {(freeToBlock > 0 || manuallyBlocked > 0) && (
+        {(freeToBlock > 0 || manuallyBlocked > 0 || toAttend > 0) && (
           <div className="flex flex-wrap items-center justify-end gap-2 px-3 py-2 border-b border-slate-800">
+            {toAttend > 0 && (
+              <button
+                type="button"
+                disabled={dayBusy}
+                onClick={() => handleAttendAll(dateStr)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-emerald-500/40 text-emerald-500 text-[11px] font-bold disabled:opacity-50"
+              >
+                <CheckCheck className="h-3.5 w-3.5" />
+                {dayBusy ? "Salvando..." : `Atender todos (${toAttend})`}
+              </button>
+            )}
             {manuallyBlocked > 0 && (
               <button
                 type="button"
