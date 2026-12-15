@@ -5,6 +5,7 @@ import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "../../providers";
 import PushNotificationBanner from "@/components/PushNotificationBanner";
+import ReleaseSlotDialogHost from "./ReleaseSlotDialog";
 import {
   Calendar,
   Users,
@@ -20,6 +21,7 @@ import {
   LayoutGrid,
   UserCog,
   BookUser,
+  Gift,
   BellRing,
   QrCode,
   LayoutDashboard,
@@ -184,6 +186,7 @@ export default function DashboardShell({
     { name: "Leads / Contatos", href: "/dashboard/leads", icon: Users },
     { name: "Lembretes", href: "/dashboard/lembretes", icon: BellRing },
     { name: "Clientes", href: "/dashboard/clientes", icon: BookUser },
+    { name: "Brindes", href: "/dashboard/brindes", icon: Gift },
     { name: "Serviços", href: "/dashboard/services", icon: Briefcase },
     { name: "Resumo da Agenda", href: "/dashboard/resumo", icon: LayoutDashboard },
     ...(!isTeamMember ? [
@@ -495,6 +498,7 @@ export default function DashboardShell({
           );
         })()}
         <PushNotificationBanner userId={user?.uid} />
+        <ReleaseSlotDialogHost />
         <div className="flex-1 p-4 md:p-8 max-w-7xl w-full mx-auto">
           {children}
         </div>

@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { dbAdmin, authAdmin } from "@/lib/firebaseAdmin";
 import { FieldValue } from "firebase-admin/firestore";
 import {
@@ -12,9 +12,22 @@ import { buildCustomerBookingIndex } from "@/lib/leadTypes";
 import { isRateLimited } from "@/lib/rateLimit";
 import { sendPushToProf } from "@/lib/sendPush";
 import { isFullName, normalizeName, maskName, FULL_NAME_ERROR } from "@/lib/nameUtils";
+import { serviceAgendaMinutes } from "@/lib/serviceAddons";
+import { hasFeature } from "@/lib/accountFeatures";
+import { resolvePhone } from "@/lib/phoneLinksServer";
+import { artPublicPath, artStoragePath, clampQuantity, isValidArtFileId, lineName, lineTotal, wantsArtPhoto } from "@/lib/serviceExtras";
 import { parseServiceDurationMinutes, overlapsActiveLead, overlapsBusy, type LeadLike } from "@/lib/availability";
 import { getBusyIntervals } from "@/lib/googleCalendar";
 import { syncLeadEvent } from "@/lib/leadSync";
+import { findPendingFee } from "@/lib/noShowFeeServer";
+import { brl, readNoShowFeeSettings } from "@/lib/leadStatus";
+import {
+  afterCustomerCancellation,
+  readChangeableLead,
+  SELF_SERVICE_ERRORS,
+  SelfServiceError,
+  writeCustomerCancellation,
+} from "@/lib/customerSelfService";
 
 export async function POST(req: NextRequest) {
   if (!dbAdmin || !authAdmin) {
@@ -59,7 +72,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
 
     // 1. Strict payload validation
-    const allowedKeys = ["professionalId", "servicos", "serviceId", "nome", "telefone", "dataEscolhida", "horarioEscolhido", "observacao", "usarCadastro"];
+    const allowedKeys = ["professionalId", "servicos", "serviceId", "nome", "telefone", "dataEscolhida", "horarioEscolhido", "observacao", "usarCadastro", "remarcarDe", "fotoArteId"];
     const payloadKeys = Object.keys(body);
     const hasExtraKeys = payloadKeys.some(k => !allowedKeys.includes(k));
 
@@ -70,9 +83,14 @@ export async function POST(req: NextRequest) {
     const { professionalId, nome, telefone, dataEscolhida, horarioEscolhido, observacao } = body;
     // Cliente reconhecido pelo telefone: usa o nome já cadastrado com este profissional
     const useRegistered = body.usarCadastro === true;
+    // Remarcação pela cliente: id do agendamento atual, que é cancelado na mesma transação (regra das 12 h)
+    const remarcarDe: string | null = body.remarcarDe == null ? null : body.remarcarDe;
+    if (remarcarDe !== null && (typeof remarcarDe !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(remarcarDe))) {
+      return NextResponse.json({ error: "Dados inválidos ou ausentes." }, { status: 400 });
+    }
 
     // Aceita novo formato (servicos[]) ou legado (serviceId string)
-    let servicosInput: { id: string }[] = [];
+    let servicosInput: { id: string; quantidade?: unknown }[] = [];
     if (Array.isArray(body.servicos) && body.servicos.length > 0) {
       servicosInput = body.servicos;
     } else if (typeof body.serviceId === "string" && body.serviceId) {
@@ -87,6 +105,13 @@ export async function POST(req: NextRequest) {
     }
     // Deduplica mantendo ordem
     const servicoIds = [...new Map(servicosInput.map(s => [s.id, s])).keys()];
+    // Quantidade por serviço (ex.: 3 unhas); só vale para serviço que cobra por quantidade (conferido abaixo)
+    const quantidadePedida = new Map(servicosInput.map(s => [s.id, s.quantidade]));
+    // Foto da arte já enviada por /api/bookings/art-photo
+    const fotoArteId: string | null = body.fotoArteId == null ? null : body.fotoArteId;
+    if (fotoArteId !== null && !isValidArtFileId(fotoArteId)) {
+      return NextResponse.json({ error: "Foto da arte inválida." }, { status: 400 });
+    }
 
     // Type validation
     if (
@@ -110,10 +135,12 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const formattedPhone = telefone.replace(/\D/g, "");
-    if (formattedPhone.length < 10 || formattedPhone.length > 20) {
+    const typedPhone = telefone.replace(/\D/g, "");
+    if (typedPhone.length < 10 || typedPhone.length > 20) {
       return NextResponse.json({ error: "O telefone deve ter entre 10 e 20 dígitos." }, { status: 400 });
     }
+    // Outro número da mesma cliente (Clientes → outros números): o agendamento fica no número principal
+    const formattedPhone = await resolvePhone(professionalId, typedPhone);
 
     const trimmedObservacao = (observacao || "").trim();
     if (trimmedObservacao.length > 500) {
@@ -145,6 +172,21 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Taxa de não comparecimento pendente: só agenda depois que o profissional der baixa
+    const pendingFee = await findPendingFee(professionalId, formattedPhone);
+    if (pendingFee) {
+      return NextResponse.json(
+        {
+          error: `Existe uma taxa de não comparecimento de ${brl(pendingFee.valor)} pendente. Envie o comprovante ao profissional; depois da baixa você poderá agendar.`,
+          taxaPendente: {
+            valor: pendingFee.valor,
+            chavePix: readNoShowFeeSettings((await dbAdmin.collection("professionals").doc(professionalId).get()).data()?.taxaNaoComparecimento).chavePix,
+          },
+        },
+        { status: 402 }
+      );
+    }
+
     // Horários ocupados no Google Agenda do profissional (falha aberta: null = não bloqueia)
     const busyDay = await getBusyIntervals(professionalId, dataEscolhida, dataEscolhida);
 
@@ -152,11 +194,11 @@ export async function POST(req: NextRequest) {
     if (!customerUid) {
       try {
         const customersRef = dbAdmin.collection("customerAccounts");
-        let querySnap = await customersRef.where("phone", "==", formattedPhone).limit(1).get();
+        let querySnap = await customersRef.where("phone", "==", typedPhone).limit(1).get();
         if (!querySnap.empty) {
           customerUid = querySnap.docs[0].id;
         } else {
-          const formattedFriendly = `(${formattedPhone.slice(0, 2)}) ${formattedPhone.slice(2, 7)}-${formattedPhone.slice(7)}`;
+          const formattedFriendly = `(${typedPhone.slice(0, 2)}) ${typedPhone.slice(2, 7)}-${typedPhone.slice(7)}`;
           querySnap = await customersRef.where("phone", "==", formattedFriendly).limit(1).get();
           if (!querySnap.empty) {
             customerUid = querySnap.docs[0].id;
@@ -177,6 +219,11 @@ export async function POST(req: NextRequest) {
       }
       const profData = profSnap.data();
 
+      // Remarcação: o agendamento atual precisa ser desta cliente (mesmo telefone), estar ativo e a 12 h ou mais
+      const oldTarget = remarcarDe
+        ? await readChangeableLead(transaction, professionalId, remarcarDe, formattedPhone, Date.now())
+        : null;
+
       // Telefone amarrado ao nome (por profissional): se já existe cliente com este telefone,
       // o nome cadastrado prevalece sobre o digitado. Cadastros antigos sem nome completo são atualizados.
       const knownCustomerSnap = await transaction.get(
@@ -195,18 +242,31 @@ export async function POST(req: NextRequest) {
       for (const snap of serviceSnaps) {
         if (!snap.exists || !snap.data()?.ativo) throw new Error("service-not-found-or-inactive");
       }
+      // Adicionais (Francesinha etc.) só entram junto com um serviço principal
+      if (serviceSnaps.every(snap => snap.data()?.adicional === true)) throw new Error("only-addons");
+
+      // Novidades por conta (lib/accountFeatures): membro de equipe usa a conta do dono
+      const featureOwner = (profData?.parentProfessionalId as string | undefined) || professionalId;
+      const qtyOn = hasFeature(featureOwner, "quantidadePorServico");
 
       const servicosEnriquecidos = serviceSnaps.map((snap, i) => {
         const d = snap.data()!;
+        const base = { nome: d.nome as string, preco: (d.preco ?? null) as number | null, cobrarPorQuantidade: qtyOn && d.cobrarPorQuantidade === true, unidadeQuantidade: d.unidadeQuantidade, quantidadeMax: d.quantidadeMax };
+        const quantidade = clampQuantity(base, quantidadePedida.get(servicoIds[i]));
         return {
           id: servicoIds[i],
-          nome: d.nome as string,
-          preco: (d.preco ?? null) as number | null,
+          nome: lineName(base, quantidade),
+          preco: base.preco == null ? null : lineTotal(base, quantidade),
           exibirPreco: (d.exibirPreco ?? true) as boolean,
           duracaoEstimada: (d.duracaoEstimada || "30 min") as string,
-          duracaoMin: parseServiceDurationMinutes(d.duracaoEstimada || "30 min"),
+          duracaoMin: serviceAgendaMinutes(d, parseServiceDurationMinutes),
+          ...(base.cobrarPorQuantidade ? { quantidade, precoUnitario: base.preco } : {}),
         };
       });
+      // Foto da arte: só na conta autorizada e quando algum serviço escolhido pede a foto
+      const fotoArte = fotoArteId && hasFeature(featureOwner, "fotoArte") && serviceSnaps.some(snap => wantsArtPhoto(snap.data() ?? {}))
+        ? { fotoArteUrl: artPublicPath(professionalId, fotoArteId), fotoArteStoragePath: artStoragePath(professionalId, fotoArteId) }
+        : {};
 
       const duration = servicosEnriquecidos.reduce((sum, s) => sum + s.duracaoMin, 0);
       const valorTotal = servicosEnriquecidos.reduce((sum, s) => sum + (s.preco ?? 0), 0);
@@ -227,7 +287,8 @@ export async function POST(req: NextRequest) {
 
       // Agendamentos ativos do dia: protege contra slots desatualizados que ainda aparecem como livres
       const dayLeadsSnap = await transaction.get(profRef.collection("leads").where("dataEscolhida", "==", dataEscolhida));
-      const dayLeads = dayLeadsSnap.docs.map((d: any) => d.data() as LeadLike);
+      // Na remarcação, o agendamento que está sendo trocado não conta como ocupado
+      const dayLeads = dayLeadsSnap.docs.filter((d: { id: string }) => d.id !== remarcarDe).map((d: any) => d.data() as LeadLike);
       if (overlapsActiveLead(dayLeads, dataEscolhida, startMin, endMin, slotDuration)) {
         throw new Error("slot-already-booked");
       }
@@ -276,7 +337,16 @@ export async function POST(req: NextRequest) {
       }
 
       // Check slot availability
-      const anyUnavailable = overlappingSlots.some(s => !s.disponivel);
+      // Na remarcação para o mesmo dia, os horários presos pelo agendamento antigo contam como livres
+      const old = oldTarget?.lead;
+      const oldStart = old && old.dataEscolhida === dataEscolhida ? timeToMinutes(old.horarioInicio ?? old.horarioEscolhido) : null;
+      const oldEnd = oldStart === null ? null : old!.horarioFim ? timeToMinutes(old!.horarioFim) : oldStart + (old!.duracaoAgendamento || slotDuration);
+      const heldByOld = (slot: { horario: string }) => {
+        if (oldStart === null || oldEnd === null) return false;
+        const sStart = timeToMinutes(slot.horario);
+        return sStart < oldEnd && sStart + slotDuration > oldStart;
+      };
+      const anyUnavailable = overlappingSlots.some(s => !s.disponivel && !heldByOld(s));
       if (anyUnavailable) {
         throw new Error("slot-already-booked");
       }
@@ -287,6 +357,7 @@ export async function POST(req: NextRequest) {
         professionalId,
         nome: trimmedNome,
         telefone: formattedPhone,
+        ...(typedPhone !== formattedPhone ? { telefoneUsado: typedPhone } : {}),
         servicoEscolhido,
         serviceId,
         servicos: servicosEnriquecidos,
@@ -294,6 +365,7 @@ export async function POST(req: NextRequest) {
         dataEscolhida,
         horarioEscolhido,
         observacao: trimmedObservacao,
+        ...fotoArte,
         status: "Novo",
         origem: "web-slug",
         duracaoAgendamento: duration,
@@ -302,9 +374,16 @@ export async function POST(req: NextRequest) {
         createdAt: new Date(),
         updatedAt: new Date(),
         ...(customerUid ? { customerUid } : {}),
+        ...(remarcarDe ? { remarcadoDe: remarcarDe } : {}),
       };
 
       transaction.set(newLeadRef, leadPayload);
+
+      if (oldTarget && remarcarDe) {
+        writeCustomerCancellation(transaction, oldTarget, { remarcadoPara: newLeadRef.id });
+        // Sem o índice, afterCustomerCancellation libera só os horários antigos que o novo agendamento não usa
+        transaction.delete(profRef.collection("slotBookings").doc(remarcarDe));
+      }
 
       // Se autenticado: atualiza perfil do cliente e grava índice do agendamento para ele
       if (customerUid) {
@@ -312,7 +391,7 @@ export async function POST(req: NextRequest) {
         const customerRef = dbAdmin.collection("customerAccounts").doc(customerUid);
         transaction.set(customerRef, {
           name: trimmedNome,
-          phone: formattedPhone,
+          phone: typedPhone,
           updatedAt: FieldValue.serverTimestamp(),
         }, { merge: true });
 
@@ -366,8 +445,14 @@ export async function POST(req: NextRequest) {
         updatedAt: new Date(),
       });
 
-      return { leadId: newLeadRef.id, horarioFim, profData, serviceNome: servicoEscolhido, nome: trimmedNome };
+      return {
+        leadId: newLeadRef.id, horarioFim, profData, serviceNome: servicoEscolhido, nome: trimmedNome,
+        oldWhen: old ? `${formatDateFriendlySaoPaulo(old.dataEscolhida)} às ${old.horarioInicio ?? old.horarioEscolhido}` : null,
+      };
     });
+
+    // Remarcação: libera os horários do agendamento antigo e remove o evento dele do Google Agenda
+    if (remarcarDe) await afterCustomerCancellation(professionalId, remarcarDe);
 
     // Evento provisório no Google Agenda — falha silenciosa, não bloqueia a reserva
     try {
@@ -376,17 +461,26 @@ export async function POST(req: NextRequest) {
       console.warn("[booking] Falha ao criar evento provisório:", calErr);
     }
 
-    // Notificação push — falha silenciosa, não bloqueia a resposta
+    // Notificação push depois da resposta. Com after() a função não é congelada antes de o aviso sair.
     const dataFriendly = formatDateFriendlySaoPaulo(dataEscolhida);
-    sendPushToProf(professionalId, {
-      title: `📅 Novo agendamento — ${result.nome}`,
-      body: `${result.serviceNome} · ${dataFriendly} às ${horarioEscolhido}`,
-      url: "/dashboard",
-    }).catch(() => {});
+    const pushTitle = result.oldWhen
+      ? `🔁 Remarcado pela cliente — ${result.nome}`
+      : `📅 Novo agendamento — ${result.nome}`;
+    const pushBody = result.oldWhen
+      ? `${result.serviceNome} · de ${result.oldWhen} para ${dataFriendly} às ${horarioEscolhido}`
+      : `${result.serviceNome} · ${dataFriendly} às ${horarioEscolhido}`;
+    after(() => sendPushToProf(professionalId, { title: pushTitle, body: pushBody }));
 
-    return NextResponse.json({ success: true, leadId: result.leadId, horarioFim: result.horarioFim, nome: maskName(result.nome) });
+    return NextResponse.json({
+      success: true, leadId: result.leadId, horarioFim: result.horarioFim, nome: maskName(result.nome),
+      remarcado: !!result.oldWhen,
+    });
 
   } catch (err: any) {
+    if (err instanceof SelfServiceError) {
+      const e = SELF_SERVICE_ERRORS[err.code] ?? { status: 400, message: "Não foi possível remarcar." };
+      return NextResponse.json({ error: e.message }, { status: e.status });
+    }
     console.error("Booking api transaction error:", err);
     let friendlyMessage = "Erro ao criar agendamento. Tente novamente.";
     const errMsg = err?.message;
@@ -394,6 +488,8 @@ export async function POST(req: NextRequest) {
       friendlyMessage = "Profissional não encontrado.";
     } else if (errMsg === "service-not-found-or-inactive") {
       friendlyMessage = "Serviço não está mais ativo ou não foi encontrado.";
+    } else if (errMsg === "only-addons") {
+      friendlyMessage = "Escolha ao menos um serviço principal junto com os adicionais.";
     } else if (errMsg === "slot-not-found") {
       friendlyMessage = "Um ou mais horários no intervalo selecionado não estão disponíveis na agenda.";
     } else if (errMsg === "known-customer-missing") {

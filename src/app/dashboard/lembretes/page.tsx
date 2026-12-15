@@ -9,6 +9,8 @@ import { formatPhoneFriendly, getWhatsAppLink } from "@/lib/whatsapp";
 import { addDaysSaoPaulo, getSaoPauloToday } from "@/lib/timezone";
 import { reminderStatusLabel, type ReminderAttempt } from "@/lib/reminders";
 import ReminderSettingsCard from "./ReminderSettingsCard";
+import { hasFeature } from "@/lib/accountFeatures";
+import GiftBadge from "../components/GiftBadge";
 
 interface ReminderLead {
   id: string;
@@ -137,7 +139,7 @@ export default function LembretesPage() {
         <p className="text-xs text-slate-500 mt-1">A mensagem do envio manual pode ser editada em Editar Perfil → Mensagens → Lembrete.</p>
       </div>
 
-      {user && <ReminderSettingsCard user={user} businessName={profile?.nomeNegocio || profile?.nome || ""} />}
+      {user && hasFeature(user.uid, "lembretesAutomaticos") && <ReminderSettingsCard user={user} businessName={profile?.nomeNegocio || profile?.nome || ""} />}
 
       {error && <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">{error}</div>}
 
@@ -177,6 +179,7 @@ export default function LembretesPage() {
                           </div>
                         );
                       })()}
+                      {user && <GiftBadge className="mt-1" lead={{ id: l.id, pid: user.uid, nome: l.nome, telefone: l.telefone, dataEscolhida: l.dataEscolhida, status: "Agendado" }} />}
                       {l.lembreteEnviadoAt && (
                         <div className="text-xs text-emerald-400 flex items-center gap-1 mt-0.5">
                           <Check className="h-3 w-3" /> Lembrete manual enviado em {new Date(l.lembreteEnviadoAt).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}

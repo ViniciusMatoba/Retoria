@@ -4,6 +4,11 @@ import { readJson, requireOwner, serverError } from "@/lib/apiOwner";
 import { readReminderSettings, templateParams, validateReminderSettings } from "@/lib/reminders";
 import { sendReminderTemplate, whatsappConfigured } from "@/lib/whatsappCloud";
 import { addDaysSaoPaulo, getSaoPauloToday } from "@/lib/timezone";
+import { hasFeature } from "@/lib/accountFeatures";
+
+// Lembrete automático só nas contas autorizadas (lib/accountFeatures)
+const notEnabled = (id: string) =>
+  hasFeature(id, "lembretesAutomaticos") ? null : NextResponse.json({ error: "Recurso não disponível nesta conta." }, { status: 403 });
 
 type Params = { params: Promise<{ professionalId: string }> };
 
@@ -13,6 +18,8 @@ export async function GET(req: NextRequest, { params }: Params) {
   const { professionalId } = await params;
   const denied = await requireOwner(req, professionalId);
   if (denied) return denied;
+  const off = notEnabled(professionalId);
+  if (off) return off;
   try {
     const snap = await dbAdmin.collection("professionals").doc(professionalId).get();
     return NextResponse.json(
@@ -28,6 +35,8 @@ export async function PUT(req: NextRequest, { params }: Params) {
   const { professionalId } = await params;
   const denied = await requireOwner(req, professionalId);
   if (denied) return denied;
+  const off = notEnabled(professionalId);
+  if (off) return off;
   const parsed = validateReminderSettings(await readJson(req));
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
   try {
@@ -44,6 +53,8 @@ export async function POST(req: NextRequest, { params }: Params) {
   const { professionalId } = await params;
   const denied = await requireOwner(req, professionalId);
   if (denied) return denied;
+  const off = notEnabled(professionalId);
+  if (off) return off;
   if (!whatsappConfigured()) return NextResponse.json({ error: "O WhatsApp ainda não foi conectado ao Retoria." }, { status: 400 });
   const prev = lastTest.get(professionalId) ?? 0;
   if (Date.now() - prev < 60_000) return NextResponse.json({ error: "Aguarde 1 minuto para enviar outro teste." }, { status: 429 });

@@ -8,7 +8,8 @@ O código já está no app. Para os lembretes saírem sozinhos, falta conectar a
 2. **12:00:** envia o lembrete de todos os agendamentos com situação **Agendado** do dia seguinte, de quem ligou o envio automático.
 3. **07:00:** envia para quem é atendido no dia e não recebeu na véspera (confirmado depois das 12:00 ou envio da véspera recusado). Atendimentos antes das 7h30 ficam sem esse lembrete. Quem já recebeu o lembrete manual na véspera ou no dia não recebe o automático.
    A mensagem é o modelo aprovado pela Meta, com os botões **Confirmar presença** e **Preciso remarcar**.
-4. A resposta da cliente chega no webhook `https://retoria.vercel.app/api/whatsapp/webhook`. O agendamento fica marcado como confirmado ou "pediu para remarcar", e a cliente recebe uma resposta automática. Quem pede para remarcar recebe o link do WhatsApp do profissional.
+4. A resposta da cliente chega no webhook `https://retoria.vercel.app/api/whatsapp/webhook`. O agendamento fica marcado como confirmado ou "pediu para remarcar", e a cliente recebe uma resposta automática. Quem pede para remarcar recebe o link da página de agendamento do profissional (onde remarca em "Meus agendamentos"); sem página, o link do WhatsApp dele.
+5. Os lembretes automáticos só funcionam nas contas autorizadas em `src/lib/accountFeatures.ts` (chave `lembretesAutomaticos`; hoje só a Michele). Nas outras contas o cartão "Envio automático" não aparece.
 
 O agendador do GitHub pode atrasar alguns minutos; a rota aceita o atraso (o envio da véspera vale até o fim do dia e o da manhã até 12:00).
 

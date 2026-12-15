@@ -13,6 +13,10 @@ import {
   Building2, User, Users, CheckCircle2, ChevronDown,
 } from "lucide-react";
 import { useAppModal } from "@/components/ModalProvider";
+import NoShowFeeCard from "../components/NoShowFeeCard";
+import GiftBadge from "../components/GiftBadge";
+import { askReleaseSlot } from "../components/ReleaseSlotDialog";
+import { brl, shouldAskToRelease } from "@/lib/leadStatus";
 
 interface Lead {
   id: string;
@@ -24,10 +28,17 @@ interface Lead {
   dataEscolhida: string;
   horarioEscolhido: string;
   observacao?: string;
+  fotoArteUrl?: string; // link curto /arte/{prof}/{id} (novidade "fotoArte")
   status: LeadStatus;
   customerUid?: string;
   origem: string;
   valorTotal?: number;
+  canceladoPor?: string; // "cliente" quando cancelado ou remarcado pela página pública
+  remarcadoPara?: string;
+  remarcadoDe?: string;
+  horarioInicio?: string;
+  manterNaAgenda?: boolean;
+  taxaNaoComparecimento?: { valor: number; status: "pendente" | "paga" | "dispensada"; criadaEm: number } | null;
   createdAt: any;
   updatedAt: any;
   // runtime only
@@ -40,17 +51,26 @@ interface TeamMemberTab {
   especialidade?: string;
 }
 
+// "Agora" para decidir se ainda dá para liberar o horário (fora do render: só em cliques)
+const nowEpoch = () => Date.now();
+
 const statusOptions = [
   { value: "Novo",        label: "Novo",        color: "bg-blue-500/10 text-blue-400 border-blue-500/20" },
   { value: "Em contato",  label: "Em contato",  color: "bg-amber-500/10 text-amber-400 border-amber-500/20" },
   { value: "Agendado",    label: "Agendado",    color: "bg-purple-500/10 text-purple-400 border-purple-500/20" },
   { value: "Atendido",    label: "Atendido",    color: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20" },
+  { value: "Troca de serviço", label: "Troca de serviço", color: "bg-teal-500/10 text-teal-400 border-teal-500/20" },
   { value: "Cancelado",   label: "Cancelado",   color: "bg-red-500/10 text-red-400 border-red-500/20" },
   { value: "Perdido",     label: "Perdido",     color: "bg-rose-500/10 text-rose-400 border-rose-500/20" },
+  { value: "Não compareceu", label: "Não compareceu", color: "bg-orange-500/10 text-orange-400 border-orange-500/20" },
 ] satisfies { value: LeadStatus; label: string; color: string }[];
 
 // activeProfId = null → "Todos" (agrega de todos)
 type ProfFilter = string | null;
+
+// Agendamentos com taxa de não comparecimento pendente (para nunca sumirem da lista)
+const pendingFeeQuery = (pid: string) =>
+  query(collection(db, "professionals", pid, "leads"), where("taxaNaoComparecimento.status", "==", "pendente"));
 
 export default function DashboardHome() {
   const { user, profile } = useAuth();
@@ -165,9 +185,12 @@ export default function DashboardHome() {
 
       const unsubscribes: (() => void)[] = [];
       const leadsMap = new Map<string, Lead>();
+      // Agendamentos com taxa pendente entram sempre, mesmo fora dos mais recentes (senão a taxa some do painel)
+      const pendingMap = new Map<string, Lead>();
 
       const merge = () => {
-        const merged = Array.from(leadsMap.values()).sort((a, b) => {
+        const union = new Map<string, Lead>([...pendingMap, ...leadsMap]);
+        const merged = Array.from(union.values()).sort((a, b) => {
           const ta = a.createdAt?.seconds ?? 0;
           const tb = b.createdAt?.seconds ?? 0;
           return tb - ta;
@@ -193,6 +216,12 @@ export default function DashboardHome() {
           merge();
         }, () => { setLoading(false); });
         unsubscribes.push(unsub);
+        const unsubPending = onSnapshot(pendingFeeQuery(pid), (snap) => {
+          [...pendingMap.keys()].filter((k) => k.startsWith(`${pid}:`)).forEach((k) => pendingMap.delete(k));
+          snap.docs.forEach((d) => pendingMap.set(`${pid}:${d.id}`, { id: d.id, _profNome: getProfNome(pid), ...d.data() } as Lead));
+          merge();
+        }, () => {});
+        unsubscribes.push(unsubPending);
       }
 
       return () => unsubscribes.forEach((u) => u());
@@ -200,11 +229,24 @@ export default function DashboardHome() {
       // Único profissional
       const pid = activeProfId ?? user.uid;
       const q = query(collection(db, "professionals", pid, "leads"), orderBy("createdAt", "desc"), ...(dateFilterActive ? [] : [limit(leadsLimit)]));
+      // Agendamentos com taxa pendente entram sempre, mesmo fora dos mais recentes (senão a taxa some do painel)
+      let recent: Lead[] = [];
+      let pending: Lead[] = [];
+      const publish = () => {
+        const union = new Map<string, Lead>();
+        [...pending, ...recent].forEach((l) => union.set(l.id, l));
+        setLeads([...union.values()].sort((a, b) => (b.createdAt?.seconds ?? 0) - (a.createdAt?.seconds ?? 0)));
+      };
       const unsub = onSnapshot(q, (snap) => {
-        setLeads(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Lead)));
+        recent = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Lead));
+        publish();
         setLoading(false);
       }, () => { setLoading(false); });
-      return () => unsub();
+      const unsubPending = onSnapshot(pendingFeeQuery(pid), (snap) => {
+        pending = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Lead));
+        publish();
+      }, () => {});
+      return () => { unsub(); unsubPending(); };
     }
   }, [user, activeProfId, initialized, teamMembers, leadsLimit, dateFilterActive]);
 
@@ -233,6 +275,13 @@ export default function DashboardHome() {
   // ── Update status ──────────────────────────────────────────────────────────
   const handleUpdateStatus = async (lead: Lead, newStatus: LeadStatus) => {
     if (!user || updatingLeadId) return;
+    // Inativando antes do horário: pergunta se libera o horário ou mantém na agenda
+    let liberarHorario: boolean | undefined;
+    if (shouldAskToRelease(lead, newStatus, nowEpoch())) {
+      const choice = await askReleaseSlot({ nome: lead.nome, status: newStatus, quando: `${formatDate(lead.dataEscolhida)} às ${lead.horarioInicio || lead.horarioEscolhido}` });
+      if (choice === null) return;
+      liberarHorario = choice;
+    }
     setUpdatingLeadId(lead.id);
     setStatusError(null);
     try {
@@ -241,7 +290,7 @@ export default function DashboardHome() {
       const res = await fetch(`/api/professionals/${profId}/leads/${lead.id}/status`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ status: newStatus }),
+        body: JSON.stringify({ status: newStatus, ...(liberarHorario !== undefined ? { liberarHorario } : {}) }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -260,6 +309,30 @@ export default function DashboardHome() {
       setStatusError(e.message ?? "Erro ao atualizar status.");
     } finally {
       setUpdatingLeadId(null);
+    }
+  };
+
+  // ── Taxa de não comparecimento: dar baixa / dispensar / voltar a cobrar ─────
+  const [feeBusyId, setFeeBusyId] = useState<string | null>(null);
+  const handleFee = async (lead: Lead, acao: "paga" | "dispensada" | "pendente") => {
+    if (!user || feeBusyId) return;
+    setFeeBusyId(lead.id);
+    setStatusError(null);
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch(`/api/professionals/${lead.professionalId || user.uid}/leads/${lead.id}/fee`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ acao }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error ?? `Erro HTTP ${res.status}`);
+      }
+    } catch (e) {
+      setStatusError((e as Error).message ?? "Erro ao atualizar a taxa.");
+    } finally {
+      setFeeBusyId(null);
     }
   };
 
@@ -299,9 +372,11 @@ export default function DashboardHome() {
   // Não apaga o lead: marca como Cancelado e libera o horário, preservando o histórico do cliente.
   const handleDeleteLead = (lead: Lead) => {
     if (!user) return;
+    // Antes do horário, a pergunta de liberar já serve de confirmação
+    if (shouldAskToRelease(lead, "Cancelado", nowEpoch())) { handleUpdateStatus(lead, "Cancelado"); return; }
     showConfirmationModal({
       title: "Cancelar agendamento",
-      description: `Deseja cancelar o agendamento de "${lead.nome}" e liberar o horário? O histórico do cliente será mantido.`,
+      description: `Deseja cancelar o agendamento de "${lead.nome}"? O histórico do cliente será mantido.`,
       confirmLabel: "Cancelar agendamento",
       cancelLabel: "Voltar",
       variant: "danger",
@@ -370,6 +445,14 @@ export default function DashboardHome() {
         <h1 className="text-2xl font-bold tracking-tight text-white md:text-3xl">Acompanhe seus agendamentos</h1>
         <p className="text-sm text-slate-400">Gerencie contatos e atualize os status de pré-atendimento.</p>
       </div>
+
+      {user && profile && (
+        <NoShowFeeCard
+          uid={user.uid}
+          initial={profile.taxaNaoComparecimento}
+          pendingCount={leads.filter((l) => l.taxaNaoComparecimento?.status === "pendente").length}
+        />
+      )}
 
       {/* Seletor de profissional — só quando há equipe */}
       {hasTeam && initialized && (
@@ -603,12 +686,40 @@ export default function DashboardHome() {
                       <td className="py-4 px-4">
                         <div className="font-semibold text-slate-200">{lead.nome}</div>
                         <div className="text-xs text-slate-500 font-mono mt-0.5">{formatPhoneFriendly(lead.telefone)}</div>
+                        {lead.canceladoPor === "cliente" && (
+                          <div className="text-[11px] font-semibold text-amber-400 mt-0.5">{lead.remarcadoPara ? "Remarcado pela cliente" : "Cancelado pela cliente"}</div>
+                        )}
+                        {lead.remarcadoDe && <div className="text-[11px] font-semibold text-sky-400 mt-0.5">Novo horário de remarcação</div>}
+                        {lead.manterNaAgenda && <div className="text-[11px] font-semibold text-slate-400 mt-0.5">Horário mantido na agenda</div>}
+                        {lead.taxaNaoComparecimento && (
+                          lead.taxaNaoComparecimento.status === "pendente" ? (
+                            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                              <span className="rounded-full bg-orange-500/15 px-2 py-0.5 text-[11px] font-bold text-orange-300">Taxa pendente {brl(lead.taxaNaoComparecimento.valor)}</span>
+                              <button type="button" disabled={feeBusyId === lead.id} onClick={() => handleFee(lead, "paga")} className="rounded-lg bg-emerald-600 px-2 py-0.5 text-[11px] font-bold text-white hover:bg-emerald-500 disabled:opacity-50">Dar baixa</button>
+                              <button type="button" disabled={feeBusyId === lead.id} onClick={() => handleFee(lead, "dispensada")} className="rounded-lg border border-slate-700 px-2 py-0.5 text-[11px] font-semibold text-slate-400 hover:bg-slate-800 disabled:opacity-50">Dispensar</button>
+                            </div>
+                          ) : (
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+                              <span className={lead.taxaNaoComparecimento.status === "paga" ? "font-semibold text-emerald-400" : "text-slate-500"}>
+                                Taxa {lead.taxaNaoComparecimento.status === "paga" ? "paga" : "dispensada"} ({brl(lead.taxaNaoComparecimento.valor)})
+                              </span>
+                              <button type="button" disabled={feeBusyId === lead.id} onClick={() => handleFee(lead, "pendente")} className="font-semibold text-slate-500 underline hover:text-slate-300 disabled:opacity-50">Desfazer</button>
+                            </div>
+                          )
+                        )}
+                        <GiftBadge className="mt-1" lead={{ id: lead.id, pid: lead.professionalId || user?.uid || "", nome: lead.nome, telefone: lead.telefone, dataEscolhida: lead.dataEscolhida, status: lead.status }} />
                         <div className="sm:hidden text-xs text-slate-400 mt-1">{lead.servicoEscolhido} · {formatDate(lead.dataEscolhida)} {lead.horarioEscolhido}</div>
                         {lead.observacao && (
                           <div className="mt-1 text-xs text-slate-400 bg-slate-900/60 p-2 rounded-lg max-w-xs border border-slate-800/30">
                             <span className="font-semibold text-[10px] text-slate-500 uppercase tracking-wide block mb-0.5">Obs:</span>
                             {lead.observacao}
                           </div>
+                        )}
+                        {lead.fotoArteUrl?.startsWith("/arte/") && (
+                          <a href={lead.fotoArteUrl} target="_blank" rel="noopener noreferrer"
+                            className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-amber-300 hover:text-amber-200 underline underline-offset-2">
+                            Ver foto da arte
+                          </a>
                         )}
                       </td>
 

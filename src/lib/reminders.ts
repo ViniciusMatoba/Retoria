@@ -156,3 +156,13 @@ export const reminderStatusLabel = (lead: Pick<ReminderLead, "lembreteAuto">) =>
   if (last.status === "falhou") return { tone: "erro" as const, text: `Lembrete automático não foi entregue (${h})` };
   return { tone: "info" as const, text: "Enviando lembrete automático..." };
 };
+
+// Resposta automática ao botão "Preciso remarcar": manda o link da página de agendamento, onde a cliente
+// remarca sozinha em "Meus agendamentos". Sem página, cai no WhatsApp do profissional.
+export const rescheduleReplyText = (p: { nome: string; estabelecimento: string; quando: string; pageUrl?: string; whatsapp?: string }) => {
+  const ola = `Tudo bem${p.nome ? `, ${p.nome}` : ""}! Avisamos ${p.estabelecimento} que você precisa remarcar o horário de ${p.quando}.`;
+  const phone = (p.whatsapp ?? "").replace(/\D/g, "");
+  if (p.pageUrl) return `${ola} Para escolher um novo horário, acesse: ${p.pageUrl}`;
+  if (phone.length >= 10) return `${ola} Para combinar um novo horário, fale com ${p.estabelecimento} pelo WhatsApp: https://wa.me/${phone.startsWith("55") ? phone : `55${phone}`}`;
+  return `${ola} Para combinar um novo horário, entre em contato com ${p.estabelecimento}.`;
+};

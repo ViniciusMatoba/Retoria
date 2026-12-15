@@ -3,6 +3,11 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import LeadCardActions from "../components/LeadCardActions";
+import { askReleaseSlot } from "../components/ReleaseSlotDialog";
+import { isInactiveStatus, occupiesTime, shouldAskToRelease, showsInAgenda } from "@/lib/leadStatus";
+import { hasFeature } from "@/lib/accountFeatures";
+import { readLeadParam } from "@/lib/agendaLink";
+import { attendAllDescription, runAttendAll, splitAttendable } from "@/lib/attendAll";
 import TimeGridCalendar, { type TimeGridDay, type TimeGridEvent } from "../components/TimeGridCalendar";
 import {
   collection,
@@ -43,6 +48,7 @@ import {
   Plus,
   Trash2,
   Check,
+  CheckCheck,
   X,
   Loader2,
   AlertCircle,
@@ -153,16 +159,25 @@ const durationOptions = [
   { value: 0,   label: "Personalizado..." },
 ];
 
+// Atendido já foi violeta (#8B5CF6, parecido com o azul de Agendado) e dourado (#B45309).
+// Agora é verde-escuro, bem diferente do verde-claro dos horários livres.
+const OLD_DEFAULT_ATENDIDO = ["#8b5cf6", "#b45309"];
+
+// "Agora" para decidir se um agendamento cancelado já passou do horário (fica na agenda como histórico).
+const currentEpoch = () => Date.now();
+
 const defaultCalendarColors = {
   disponivel: "#22C55E",
   agendado: "#3B82F6",
-  atendido: "#8B5CF6",
+  atendido: "#166534",
   cancelado: "#EF4444",
   bloqueado: "#6B7280",
   perdido: "#F97316",
   novo: "#06B6D4",
   emContato: "#EAB308",
-  continuacao: "#6366F1"
+  continuacao: "#6366F1",
+  trocaServico: "#0D9488",
+  naoCompareceu: "#C2410C"
 };
 
 const originOptions: Record<string, { label: string, color: string }> = {
@@ -188,6 +203,10 @@ const getStatusColor = (status: string) => {
       return "bg-emerald-500/10 text-emerald-400 border-emerald-500/20";
     case "Cancelado":
       return "bg-rose-500/10 text-rose-400 border-rose-500/20";
+    case "Troca de serviço":
+      return "bg-teal-500/10 text-teal-400 border-teal-500/20";
+    case "Não compareceu":
+      return "bg-orange-500/10 text-orange-400 border-orange-500/20";
     default:
       return "bg-slate-500/10 text-slate-400 border-slate-500/20";
   }
@@ -222,6 +241,8 @@ interface TeamMemberTab {
 
 export default function SlotsPage() {
   const { user, profile, refreshProfile } = useAuth();
+  // Agenda sem os cancelados (novidade ligada só nas contas autorizadas: lib/accountFeatures)
+  const agendaOpts = { ocultarCancelados: hasFeature(user?.uid, "ocultarCanceladosAgenda") };
   const { showConfirmationModal } = useAppModal();
   const [slots, setSlots] = useState<AvailableSlot[]>([]);
   const [loading, setLoading] = useState(true);
@@ -334,6 +355,8 @@ export default function SlotsPage() {
   const [slotActionId, setSlotActionId] = useState<string | null>(null);
   // Bloco tocado na grade das visões Dia/Semana (abre o painel de detalhes)
   const [gridSelection, setGridSelection] = useState<{ type: "lead" | "slot"; id: string } | null>(null);
+  // Abre a tela de alterar agendamento a partir do listener (vindo de Clientes); aponta para handleOpenEditModal
+  const openEditRef = React.useRef<((lead: { id: string }) => void) | null>(null);
   const swipeStartRef = React.useRef<{ x: number; y: number; t: number } | null>(null);
   const [swipeDir, setSwipeDir] = useState<1 | -1 | 0>(0);
   const [editStatus, setEditStatus] = useState("Agendado");
@@ -371,6 +394,11 @@ export default function SlotsPage() {
         ...defaultCalendarColors,
         ...profile.calendarColorConfig
       };
+      // Quem salvou as cores antes guardou uma cor antiga padrão de Atendido sem ter escolhido: usa a cor nova.
+      // Uma cor de Atendido escolhida pelo profissional (qualquer outra) é mantida.
+      if (OLD_DEFAULT_ATENDIDO.includes(String(mergedColors.atendido ?? "").toLowerCase())) {
+        mergedColors.atendido = defaultCalendarColors.atendido;
+      }
       setCalendarColors(mergedColors);
       setColorEditor(mergedColors);
     }
@@ -487,6 +515,18 @@ export default function SlotsPage() {
         leadsList.push({ id: doc.id, ...doc.data() });
       });
       setLeads(leadsList);
+      // Vindo de Clientes (?lead=): abre a tela de alterar o agendamento, com a agenda no dia dele
+      // (novidade da Michele). O endereço é lido aqui, quando os agendamentos chegam: na troca de
+      // página o endereço novo ainda não existe durante a primeira renderização.
+      const wanted = hasFeature(activeProfId, "abrirAgendamentoClientes") ? readLeadParam(window.location.search) : null;
+      const lead = wanted ? leadsList.find((l) => l.id === wanted) : null;
+      if (lead) {
+        window.history.replaceState(null, "", window.location.pathname);
+        setActiveTab("agenda");
+        if (lead.dataEscolhida) setCalendarRefDate(lead.dataEscolhida);
+        setCalendarView("day");
+        openEditRef.current?.(lead);
+      }
     }, (err) => {
       console.error("Error loading leads:", err);
     });
@@ -692,6 +732,14 @@ export default function SlotsPage() {
       case "Perdido":
         color = colors.perdido || defaultCalendarColors.perdido;
         label = "Perdido";
+        break;
+      case "Troca de serviço":
+        color = colors.trocaServico || defaultCalendarColors.trocaServico;
+        label = "Troca de serviço";
+        break;
+      case "Não compareceu":
+        color = colors.naoCompareceu || defaultCalendarColors.naoCompareceu;
+        label = "Não compareceu";
         break;
     }
 
@@ -1219,6 +1267,44 @@ export default function SlotsPage() {
     });
   };
 
+  // Marca como Atendido, de uma vez, os agendamentos do dia que já começaram (novidade da Michele).
+  // Usa a mesma rota da troca de status individual, que atualiza também o histórico da cliente.
+  const handleAttendAll = (dateStr: string) => {
+    if (!user) return;
+    const { ready, upcoming } = splitAttendable(leads, dateStr, currentEpoch());
+    if (ready.length === 0) return;
+    showConfirmationModal({
+      title: "Atender todos",
+      description: attendAllDescription(ready, upcoming, formatDate(dateStr)),
+      confirmLabel: "Marcar todos",
+      cancelLabel: "Voltar",
+      variant: "info",
+      onConfirm: async () => {
+        setError("");
+        setSuccess("");
+        setSlotActionId(`day-${dateStr}`);
+        try {
+          const token = await user.getIdToken();
+          const { done, failed } = await runAttendAll(ready, async (lead) => {
+            const res = await fetch(`/api/professionals/${activeProfId}/leads/${lead.id}/status`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+              body: JSON.stringify({ status: "Atendido" }),
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          });
+          if (done.length > 0) setSuccess(`${done.length} agendamento(s) de ${formatDate(dateStr)} marcado(s) como Atendido.`);
+          if (failed.length > 0) setError(`Não foi possível marcar: ${failed.map((l) => l.nome || "Sem nome").join(", ")}. Tente de novo ou mude um por um.`);
+        } catch (err) {
+          console.error("Error attending all:", err);
+          setError("Erro ao marcar os agendamentos como Atendido.");
+        } finally {
+          setSlotActionId(null);
+        }
+      },
+    });
+  };
+
   // Aviso no topo quando o Google Agenda precisa ser reconectado (o cartão de integração fica no fim da página)
   useEffect(() => {
     if (!user) return;
@@ -1376,7 +1462,7 @@ export default function SlotsPage() {
 
     // Check conflict: active leads overlapping
     const conflictsWithLeads = leads.some(l => {
-      if (l.status === "Perdido" || l.status === "Cancelado") return false;
+      if (!occupiesTime(l)) return false;
       if (l.dataEscolhida !== bookingData) return false;
       const existStart = timeToMinutes(l.horarioInicio || l.horarioEscolhido);
       const existDur = getLeadDurationInMinutes(l, services, slotDuration);
@@ -1461,6 +1547,7 @@ export default function SlotsPage() {
     setEditError("");
     setShowEditModal(true);
   };
+  useEffect(() => { openEditRef.current = handleOpenEditModal; });
 
   const handleEditServiceSelect = (serviceId: string) => {
     setEditServicoId(serviceId);
@@ -1505,6 +1592,14 @@ export default function SlotsPage() {
     const newEnd = newStart + duration;
     const newHorarioFim = minutesToTime(newEnd);
 
+    // Inativando antes do horário: pergunta se libera o horário ou mantém na agenda
+    let liberarHorario: boolean | undefined;
+    if (shouldAskToRelease({ ...editingLead, dataEscolhida: editData, horarioInicio: editHorario }, editStatus, Date.now())) {
+      const choice = await askReleaseSlot({ nome: trimmedNome, status: editStatus, quando: `${editData.split("-").reverse().join("/")} às ${editHorario}` });
+      if (choice === null) return;
+      liberarHorario = choice;
+    }
+
     setActionLoading(true);
 
     try {
@@ -1523,6 +1618,7 @@ export default function SlotsPage() {
           origem: editOrigem,
           status: editStatus,
           duracaoAgendamento: duration,
+          ...(liberarHorario !== undefined ? { liberarHorario } : {}),
         }),
       });
       if (!res.ok) {
@@ -1634,12 +1730,13 @@ export default function SlotsPage() {
     const currentMonthNum = calendarRefDate.split("-")[1];
     const weekLabels = ["D", "S", "T", "Q", "Q", "S", "S"];
     const today = getSaoPauloToday();
+    const nowMs = currentEpoch();
     const MAX_CHIPS = 3;
 
     type Lead = (typeof leads)[number];
     const leadsByDate = new Map<string, Lead[]>();
     leads.forEach(l => {
-      if (!l.dataEscolhida || l.status === "Cancelado" || l.status === "Perdido") return;
+      if (!l.dataEscolhida || !showsInAgenda(l, nowMs, agendaOpts)) return;
       const list = leadsByDate.get(l.dataEscolhida) ?? [];
       list.push(l);
       leadsByDate.set(l.dataEscolhida, list);
@@ -1705,6 +1802,7 @@ export default function SlotsPage() {
   // e os horários cadastrados que não estão cobertos por um agendamento (livre, bloqueado, expirado).
   const buildGridDay = (dateStr: string, short: boolean): TimeGridDay => {
     const today = getSaoPauloToday();
+    const nowMs = currentEpoch();
     const [y, m, d] = dateStr.split("-").map(Number);
     const dayOfWeek = new Date(Date.UTC(y, m - 1, d, 12, 0, 0)).getUTCDay();
     const weekdayFull = weekdayLabels[weekdayKeys[dayOfWeek]] || "";
@@ -1712,7 +1810,7 @@ export default function SlotsPage() {
     const step = slotDuration > 0 ? slotDuration : 30;
 
     const leadRanges = leads
-      .filter(l => l.dataEscolhida === dateStr && l.status !== "Perdido" && l.status !== "Cancelado" && (l.horarioInicio || l.horarioEscolhido))
+      .filter(l => l.dataEscolhida === dateStr && showsInAgenda(l, nowMs, agendaOpts) && (l.horarioInicio || l.horarioEscolhido))
       .map(l => {
         const start = timeToMinutes(l.horarioInicio || l.horarioEscolhido);
         return { lead: l, start, end: start + Math.max(getLeadDurationInMinutes(l, services, slotDuration), 15) };
@@ -1720,16 +1818,18 @@ export default function SlotsPage() {
 
     const events: TimeGridEvent[] = leadRanges.map(({ lead, start, end }) => {
       const style = getCalendarStatusStyle(lead.status, calendarColors);
+      const inactive = isInactiveStatus(lead.status);
       return {
         id: `lead-${lead.id}`,
         start,
         end,
         kind: "lead",
         title: lead.nome || "Cliente",
-        subtitle: lead.servicoEscolhido,
+        // Cancelado / perdido / não compareceu ficam apagados, com o motivo na frente do serviço
+        subtitle: inactive ? `${lead.status} · ${lead.servicoEscolhido ?? ""}` : lead.servicoEscolhido,
         color: style.bg,
         textColor: style.text,
-        dimmed: dragLeadId === lead.id || movingLead?.id === lead.id,
+        dimmed: inactive || dragLeadId === lead.id || movingLead?.id === lead.id,
         onClick: () => setGridSelection({ type: "lead", id: lead.id }),
         draggable: ["Novo", "Em contato", "Agendado"].includes(lead.status),
         onDragStart: (e) => { e.dataTransfer.setData("text/plain", lead.id); setDragLeadId(lead.id); },
@@ -1740,7 +1840,7 @@ export default function SlotsPage() {
     const daySlots = [...(slotsByDate.get(dateStr) || [])].sort((a, b) => timeToMinutes(a.horario) - timeToMinutes(b.horario));
     daySlots.forEach(slot => {
       const start = timeToMinutes(slot.horario);
-      if (leadRanges.some(r => start >= r.start && start < r.end)) return; // coberto pelo bloco do agendamento
+      if (leadRanges.some(r => occupiesTime(r.lead) && start >= r.start && start < r.end)) return; // coberto pelo bloco do agendamento
       const end = start + step;
 
       if (!slot.disponivel) {
@@ -1882,7 +1982,7 @@ export default function SlotsPage() {
 
     if (gridSelection.type === "lead") {
       const lead = leads.find(l => l.id === gridSelection.id);
-      if (!lead || lead.status === "Cancelado" || lead.status === "Perdido") return null;
+      if (!lead) return null;
       const style = getCalendarStatusStyle(lead.status, calendarColors);
       const start = lead.horarioInicio || lead.horarioEscolhido;
       const dur = getLeadDurationInMinutes(lead, services, slotDuration);
@@ -2013,13 +2113,28 @@ export default function SlotsPage() {
     const freeToBlock = daySlots.filter(s => s.disponivel && !isPastDateTimeSaoPaulo(dateStr, s.horario)).length;
     const manuallyBlocked = daySlots.filter(s => !s.disponivel && s.bloqueadoManual).length;
     const dayBusy = slotActionId === `day-${dateStr}`;
+    // Só na própria agenda: a rota de status não aceita alterar a agenda de outro profissional
+    const toAttend = hasFeature(user?.uid, "atenderTodos") && activeProfId === user?.uid
+      ? splitAttendable(leads, dateStr, currentEpoch()).ready.length
+      : 0;
 
     // A data do dia já aparece na barra do calendário, acima da grade
     return (
       <div>
         {renderMovingBanner()}
-        {(freeToBlock > 0 || manuallyBlocked > 0) && (
+        {(freeToBlock > 0 || manuallyBlocked > 0 || toAttend > 0) && (
           <div className="flex flex-wrap items-center justify-end gap-2 px-3 py-2 border-b border-slate-800">
+            {toAttend > 0 && (
+              <button
+                type="button"
+                disabled={dayBusy}
+                onClick={() => handleAttendAll(dateStr)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-emerald-500/40 text-emerald-500 text-[11px] font-bold disabled:opacity-50"
+              >
+                <CheckCheck className="h-3.5 w-3.5" />
+                {dayBusy ? "Salvando..." : `Atender todos (${toAttend})`}
+              </button>
+            )}
             {manuallyBlocked > 0 && (
               <button
                 type="button"
@@ -2529,7 +2644,9 @@ export default function SlotsPage() {
                     { key: "perdido", label: "Perdido" },
                     { key: "novo", label: "Novo" },
                     { key: "emContato", label: "Em contato" },
-                    { key: "continuacao", label: "Continuação" }
+                    { key: "continuacao", label: "Continuação" },
+                    { key: "trocaServico", label: "Troca de serviço" },
+                    { key: "naoCompareceu", label: "Não compareceu" }
                   ].map(({ key, label }) => {
                     const value = colorEditor[key] || defaultCalendarColors[key as keyof typeof defaultCalendarColors];
                     const style = getCalendarStatusStyle(
@@ -2540,6 +2657,8 @@ export default function SlotsPage() {
                       key === "emContato" ? "Em contato" :
                       key === "agendado" ? "Agendado" :
                       key === "atendido" ? "Atendido" :
+                      key === "trocaServico" ? "Troca de serviço" :
+                      key === "naoCompareceu" ? "Não compareceu" :
                       key === "cancelado" ? "Cancelado" : "Perdido",
                       colorEditor
                     );
@@ -3156,7 +3275,10 @@ export default function SlotsPage() {
                     <option value="Em contato">Em contato</option>
                     <option value="Agendado">Agendado (Bloqueia slots)</option>
                     <option value="Atendido">Atendido (Mantém ocupado)</option>
-                    <option value="Cancelado">Cancelado (Libera slots)</option>
+                    <option value="Troca de serviço">Troca de serviço (não entra no faturamento)</option>
+                    <option value="Cancelado">Cancelado</option>
+                    <option value="Perdido">Perdido</option>
+                    <option value="Não compareceu">Não compareceu</option>
                   </select>
                 </div>
               </div>

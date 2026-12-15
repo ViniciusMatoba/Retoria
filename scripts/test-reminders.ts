@@ -3,6 +3,7 @@ import {
   decideReminder,
   parseReplyPayload,
   readReminderSettings,
+  rescheduleReplyText,
   samePhone,
   templateParams,
   validateReminderSettings,
@@ -84,6 +85,13 @@ function main() {
   assert("resposta forjada é recusada", parseReplyPayload("c|a/b|c") === null && parseReplyPayload("x|a|b") === null && parseReplyPayload(5) === null);
   assert("telefone igual com e sem 55 e nono dígito", samePhone("5511987654321", "(11) 98765-4321") && samePhone("551187654321", "11987654321"));
   assert("telefones diferentes", !samePhone("5511987654321", "11987654322") && !samePhone("", ""));
+
+  // Resposta ao "Preciso remarcar"
+  const base = { nome: "Maria", estabelecimento: "Michele Moraes Sobrancelhas", quando: "18/12/2026 às 14:00" };
+  const comLink = rescheduleReplyText({ ...base, pageUrl: "https://retoria.vercel.app/p/michele-moraes-sobrancelhas", whatsapp: "11999998888" });
+  assert("remarcar: manda o link da página (e não o WhatsApp)", comLink === "Tudo bem, Maria! Avisamos Michele Moraes Sobrancelhas que você precisa remarcar o horário de 18/12/2026 às 14:00. Para escolher um novo horário, acesse: https://retoria.vercel.app/p/michele-moraes-sobrancelhas", comLink);
+  assert("remarcar sem página: WhatsApp do profissional com 55", rescheduleReplyText({ ...base, whatsapp: "(11) 99999-8888" }).endsWith("pelo WhatsApp: https://wa.me/5511999998888"));
+  assert("remarcar sem página e sem WhatsApp", rescheduleReplyText({ ...base, nome: "" }).startsWith("Tudo bem! Avisamos") && rescheduleReplyText(base).endsWith("entre em contato com Michele Moraes Sobrancelhas."));
 
   console.log(`\n=== RESULTADO: ${passed} passaram, ${failed} falharam ===`);
   if (failed > 0) process.exit(1);

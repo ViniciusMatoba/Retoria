@@ -19,8 +19,19 @@
     "test:timezone": "npx tsx scripts/test-timezone.ts",
     "test:customer-appointments": "npx tsx scripts/test-customer-appointments.ts",
     "test:costs": "npx tsx scripts/test-costs.ts",
-    "test:reminders": "npx tsx scripts/test-reminders.ts",
-    "check:governance": "node scripts/check-project-governance.mjs"
+    "test:gifts": "npx tsx scripts/test-gifts.ts",
+    "test:service-addons": "npx tsx scripts/test-service-addons.ts",
+    "test:service-extras": "npx tsx scripts/test-service-extras.ts",
+    "test:lead-status": "npx tsx scripts/test-lead-status.ts",
+    "test:logo-centering": "npx tsx scripts/test-logo-centering.ts",
+    "test:popular-service": "npx tsx scripts/test-popular-service.ts",
+    "test:account-features": "npx tsx scripts/test-account-features.ts",
+    "check:governance": "node scripts/check-project-governance.mjs",
+    "test:phone-links": "npx tsx scripts/test-phone-links.ts",
+    "test:calendar-event": "npx tsx scripts/test-calendar-event.ts",
+    "test:agenda-link": "npx tsx scripts/test-agenda-link.ts",
+    "test:attend-all": "npx tsx scripts/test-attend-all.ts",
+    "test:reminders": "npx tsx scripts/test-reminders.ts"
   },
   "dependencies": {
     "@opentelemetry/api": "^1.9.1",

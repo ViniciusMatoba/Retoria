@@ -81,7 +81,19 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 | F44 | Geral | Desempenho: cache local do Firestore no painel (página pública sem cache), perfil exibido da cópia local, agenda não espera a consulta da equipe, horários só do mês atual em diante, página pública baixa só a janela de agendamento, calendário memorizado, desfoque removido, animação da agenda mais curta, limpeza de horários uma vez por sessão, branding com `cache()` | Implementado | Sim | Build; carregamento sem login conferido com `next start` | Não testada | Não | `firebase.ts`, `providers.tsx`, `DashboardShell.tsx`, `slots/page.tsx`, `p/[slug]/page.tsx`, `appBranding.ts` | Ganho só mensurável logado no aparelho real | Homologar no celular |
 | F45 | Página Pública | Botão "Consultar meus agendamentos": busca pelo WhatsApp e mostra próximos e já realizados (estabelecimento e equipe). Resposta mínima: data, horário, serviço, situação | Testado (separação e dados expostos) / Implementado (rota e tela) | Sim | `test:customer-appointments` 15/15; build | Não testada | Não | `src/lib/customerAppointments.ts`, `api/p/[slug]/appointments/route.ts`, `AppointmentLookup.tsx` | Sem senha: ver RISKS_AND_LIMITATIONS | Homologar com número real |
 | F46 | Financeiro | Custos e Materiais (`/dashboard/custos`, abaixo de Faturamento no menu): itens cadastrados com preço atual e marca de gasto fixo mensal; lançamentos por mês (compra/conta com data, quantidade, valor; atualiza o preço do item); "Lançar contas fixas"; resumo do mês e por categoria. Faturamento mostra Lucro do período (realizado − custos, margem) e Custos por categoria | Testado (cálculos) / Implementado (rotas e telas) | Sim | `test:costs` 21/21; build | Não testada | Não | `src/lib/costs.ts`, `src/lib/apiOwner.ts`, `api/professionals/[id]/materials`, `api/professionals/[id]/expenses`, `dashboard/custos/page.tsx`, `faturamento/page.tsx` | Gravação via Admin SDK (sem regra nova no Firestore); custos são do perfil logado, faturamento soma a equipe | Homologar com lançamentos reais |
-| F47 | Lembretes | Lembrete automático pelo WhatsApp (API oficial da Meta): por profissional, liga/desliga, serviços excluídos, teste para o próprio WhatsApp. Envio fixo às 12:00 da véspera; quem for confirmado depois recebe às 07:00 do dia. Agendador 2x/dia (GitHub Actions → `/api/cron/reminders`); botões Confirmar/Remarcar com resposta automática; situação (enviado, entregue, lido, falhou, confirmou, pediu remarcar) na tela Lembretes | Testado (regras de envio) / Implementado (rotas, webhook, tela) / Bloqueado (conexão com a Meta) | Sim | `test:reminders` 29/29; build; rotas locais (401/403 sem senha, assinatura do webhook) | Não testada | Não | `src/lib/reminders.ts`, `src/lib/whatsappCloud.ts`, `api/cron/reminders`, `api/whatsapp/webhook`, `api/professionals/[id]/reminder-settings`, `lembretes/ReminderSettingsCard.tsx`, `.github/workflows/lembretes-whatsapp.yml`, `docs/WHATSAPP_LEMBRETES.md` | BLOQUEADO até conta Meta, número, modelo aprovado, variáveis no Vercel e secrets no GitHub (responsável: administrador do Retoria) | Conectar e homologar com número real |
+| F47 | Lembretes | Só na conta da Michele (`lembretesAutomaticos`, 14/12/2026). Lembrete automático pelo WhatsApp (API oficial da Meta): por profissional, liga/desliga, serviços excluídos, teste para o próprio WhatsApp. Envio fixo às 12:00 da véspera; quem for confirmado depois recebe às 07:00 do dia. Agendador 2x/dia (GitHub Actions → `/api/cron/reminders`); botões Confirmar/Remarcar com resposta automática; situação (enviado, entregue, lido, falhou, confirmou, pediu remarcar) na tela Lembretes | Testado (regras de envio) / Implementado (rotas, webhook, tela) / Bloqueado (conexão com a Meta) | Sim | `test:reminders` 29/29; build; rotas locais (401/403 sem senha, assinatura do webhook) | Não testada | Não | `src/lib/reminders.ts`, `src/lib/whatsappCloud.ts`, `api/cron/reminders`, `api/whatsapp/webhook`, `api/professionals/[id]/reminder-settings`, `lembretes/ReminderSettingsCard.tsx`, `.github/workflows/lembretes-whatsapp.yml`, `docs/WHATSAPP_LEMBRETES.md` | BLOQUEADO até conta Meta, número, modelo aprovado, variáveis no Vercel e secrets no GitHub (responsável: administrador do Retoria) | Conectar e homologar com número real |
+| F48 | Página Pública | Cliente cancela e remarca sozinha em "Consultar meus agendamentos", com 12 h ou mais de antecedência. Cancelar libera o horário; remarcar cancela o antigo e cria o novo na mesma transação. Profissional recebe aviso e vê "Cancelado/Remarcado pela cliente" em Leads | Testado (regra das 12 h e dados expostos) / Implementado (rotas e telas) | Sim | `test:customer-appointments` 25/25; build | Não testada | Não | `src/lib/customerAppointments.ts`, `src/lib/customerSelfService.ts`, `api/p/[slug]/appointments/cancel`, `api/bookings/create` (`remarcarDe`), `AppointmentLookup.tsx`, `PublicBookingExperience.tsx`, `leads/page.tsx` | Sem senha: quem souber o WhatsApp da cliente pode cancelar (ver RISKS). Numeração F47 reservada para o branch `feat/lembretes-automaticos` | Homologar com número real, inclusive com equipe |
+| F49 | Página Pública | "Agendar de novo": nos agendamentos anteriores da consulta, um toque marca os mesmos serviços (e o mesmo profissional da equipe), preenche o WhatsApp e leva para data e horário | Implementado | Sim | Build | Não testada | Não | `AppointmentLookup.tsx`, `PublicBookingExperience.tsx` | Serviço desativado: avisa e pede nova escolha | Homologar |
+| F50 | Leads | Avisos de agendamento no celular corrigidos (envio era cortado antes de sair; ícone inexistente; aviso duplicado) e cartão "Avisos de agendamento" em Leads: ligar/desligar por aparelho e aviso de teste. Avisos também em cancelamento e remarcação pela cliente. Confirmação continua manual (pedido entra como Novo), por decisão do usuário | Implementado | Sim | Build | Não testada | Não | `src/lib/sendPush.ts`, `public/firebase-messaging-sw.js`, `src/lib/fcm.ts`, `src/hooks/usePushNotification.ts`, `BookingAlertsCard.tsx`, `api/professionals/[id]/push-test`, `api/bookings/create` | Não testado em aparelho real; no iPhone exige app instalado na tela de início (iOS 16.4+) | Homologar em Android e iPhone |
+| F51 | Clientes | Brindes (`/dashboard/brindes`, abaixo de Clientes no menu): campanha com nome e período; lista automática das clientes com agendamento ativo ou atendido no período (marcado pelo profissional ou pela página pública, inclusive equipe), juntando por WhatsApp; aba "Por dia" (atendimentos do dia, brindes a entregar, "1ª de 2 vindas"), aba "Todas as clientes" (busca, só quem falta); entregar e desfazer; um brinde por cliente garantido no banco. Selo do brinde nos agendamentos em Horários, Leads e Lembretes | Testado (regras) / Implementado (rotas e telas) | Sim | `test:gifts` 27/27; build | Não testada | Não | `src/lib/gifts.ts`, `src/lib/giftsServer.ts`, `api/professionals/[id]/gifts`, `dashboard/brindes/page.tsx`, `hooks/useGiftBadges.ts`, `components/GiftBadge.tsx`, `LeadCardActions.tsx`, `leads/page.tsx`, `lembretes/page.tsx`, `DashboardShell.tsx` | Gravação via Admin SDK (padrão do ADR 3; sem regra nova). Cliente que troca de telefone no período conta como outra pessoa | Homologar com agendamentos reais de dezembro |
+| F52 | Página Pública | Animações: transição deslizante entre etapas (direção conforme avança/volta), itens em cascata (profissionais, serviços, dias, horários), barra de progresso das etapas, "pulo" e check ao selecionar serviço/horário, resumo fixo no rodapé com total e botão ao escolher serviço (substitui a rolagem automática), esqueleto ao buscar horários, confirmação com check desenhado e confete. Só CSS, sem biblioteca; desligadas com "reduzir movimento" | Implementado | Sim | Build; demonstração local (celular 375px): etapas, resumo fixo, calendário, confirmação | Não testada | Não | `globals.css` (`.rt-*`), `PublicBookingExperience.tsx`, `PublicServiceCard.tsx` | Modo prévia do painel mantém o resumo dentro do cartão | Homologar no celular |
+| F53 | Agenda | Status novos "Troca de serviço" (cliente veio, não entra no faturamento; conta como visita) e "Não compareceu". Cancelado/Perdido/Não compareceu: horário que já passou continua na agenda, apagado, com o motivo; antes do horário o painel pergunta "Liberar horário" ou "Manter na agenda" (`manterNaAgenda`, horário segue ocupado e pode reativar). Taxa de não comparecimento (padrão R$ 30, ligável e ajustável em Leads): ao marcar Perdido/Não compareceu a partir de 24/11/2026, a cliente fica com taxa pendente; na página pública vê o aviso com botão de comprovante pelo WhatsApp e não consegue agendar (servidor recusa, 402) até o profissional dar baixa ou dispensar em Leads | Testado (regras) / Implementado (rotas e telas) | Sim | `test:lead-status` 25/25, `test:revenue` 43/43; build | Não testada | Não | `src/lib/leadStatus.ts`, `src/lib/noShowFeeServer.ts`, rotas `status`, `edit`, `fee`, `leads`, `slots/cleanup`, `customer-lookup`, `bookings/create`, `ReleaseSlotDialog.tsx`, `NoShowFeeCard.tsx`, `LeadCardActions.tsx`, `leads/page.tsx`, `slots/page.tsx`, `PublicBookingExperience.tsx`, `revenue.ts`, `availability.ts` | Agendamentos antigos marcados Perdido não geram taxa (só os marcados depois da publicação) | Homologar com cliente real |
+| F52 | Temas | Tema "Nude Rosé" (unhas: nude, rosé e bronze, fundo em degradê, Cormorant Garamond + Manrope) e sugestões de custos para unhas (esmalte em gel, lixas). Conta da Natália Coelho Unhas no mesmo sistema, com dados separados (guia em `docs/NATALIA_UNHAS.md`) | Testado (validação do tema) / Implementado | Sim | `test:themes` 13/13; build | Não testada | Não | `themePresetCatalog.ts`, `themeUtils.ts`, `custos/page.tsx`, merge `41ac209` | Conta da Natália ainda não criada (link de ativação gerado no `/admin`) | Publicar, gerar o link e homologar com a Natália |
+| F54 | Serviços / Página Pública | Serviços adicionais: em Serviços, "É um serviço adicional" (não aparece na lista principal) e, no serviço principal, "Adicionais oferecidos com este serviço". Na página pública, ao escolher um principal com adicionais abre a janela "Quer incluir algum adicional?" (incluir, pular, alterar depois pelo atalho abaixo do cartão); tirar o principal leva os adicionais que só ele oferecia. Servidor recusa agendamento só com adicionais. Adicional não consome tempo (0 min no agendamento, nos próximos horários livres e no total da página; campo de duração escondido no cadastro) | Testado (lógica) / Implementado (telas) | Sim | `test:service-addons` 24/24; build | Não testada | Publicado | `src/lib/serviceAddons.ts`, `ServiceAddonsModal.tsx`, `PublicBookingExperience.tsx`, `dashboard/services/page.tsx`, `api/bookings/create` | Campos novos `adicional` e `adicionaisIds` nos serviços (regras inalteradas). Agendamento manual no painel lista adicionais como serviços comuns | Cadastrar adicionais e homologar na página da Natália |
+| F55 | Serviços / Página Pública | Só na conta da Natália (`fotoArte`, `quantidadePorServico` em `accountFeatures`). **Cobrar por quantidade**: no cadastro, "Cobrar por quantidade", "Cobrado por" (padrão unha) e máximo (padrão 10); na página, "Quantas?" com − e + abaixo do serviço ou dentro da janela de adicionais; valor = preço × quantidade; nome gravado "Reposição de unha quebrada (3 unhas)". **Foto da arte**: no cadastro, "Pedir foto da arte"; na página, aviso "Arte Manual - Consulte as possibilidades. Envie uma foto da arte desejada." e envio opcional da foto (reduzida para 1600 px); a foto vai para o Storage pelo servidor e o link curto `/arte/{prof}/{id}` vai na mensagem do WhatsApp e em Leads ("Ver foto da arte") | Testado (lógica) / Implementado (telas e rotas) | Sim | `test:service-extras` 24/24; build | Não testada | Publicado | `src/lib/serviceExtras.ts`, `ServiceExtrasControls.tsx`, `ServiceAddonsModal.tsx`, `PublicBookingExperience.tsx`, `dashboard/services/page.tsx`, `api/bookings/art-photo`, `arte/[profId]/[fileId]`, `api/bookings/create`, `leads/page.tsx` | Envio de foto sem login (ver RISKS); gravação no Storage pelo Admin SDK não testada em produção. WhatsApp não aceita anexo por link: a foto vai como link | Publicar e homologar com a Natália |
+| F56 | Página Pública | Só na conta da Michele (`salvarNaAgenda`). Depois de agendar, botão "Salvar na agenda do celular": iPhone/Mac baixam o `.ics` (rota `GET /api/calendar/ics`, com lembretes 1 dia e 2 horas antes); Android e outros abrem o Google Agenda preenchido. Título com serviços e nome do negócio; descrição com aviso de confirmação pelo WhatsApp e link da página | Testado (lógica) / Implementado (tela) | Sim | `test:calendar-event` 14/14; build; tela final conferida na pré-visualização (Android/Google) | Não testada | Publicado | `src/lib/calendarEvent.ts`, `api/calendar/ics`, `PublicBookingExperience.tsx` | Fuso fixo -03:00 (sem horário de verão). Não testado em iPhone real | Publicar e testar num iPhone e num Android |
+| F57 | Clientes / Agenda | Só na conta da Michele (`abrirAgendamentoClientes`). Em Clientes, cada item do histórico de agendamentos vira link (seta à direita) para `/dashboard/slots?lead={id}`; a Agenda abre no dia do agendamento, em visão de dia, já com a tela "Alterar agendamento" aberta (data, horário, serviço, duração, status). Correção de 09/12: o `?lead=` passou a ser lido quando os agendamentos chegam (na troca de página o endereço novo ainda não existia na primeira renderização) e abre direto a edição em vez do painel. O `?lead=` sai do endereço depois de aberto | Testado (lógica) / Implementado (telas) | Sim | `test:agenda-link` 5/5; build | Não testada | Publicado | `src/lib/agendaLink.ts`, `dashboard/clientes/page.tsx`, `dashboard/slots/page.tsx` | Não verificado com login (painel exige conta) | Publicar e testar na conta da Michele |
+| F58 | Agenda | Só na conta da Michele (`atenderTodos`). Na visão do dia, ao lado de "Bloquear dia todo", botão "Atender todos (N)": confirma com nomes e horários e marca como Atendido os agendamentos Novo, Em contato e Agendado cujo horário já começou. Cancelado, Perdido, Não compareceu, Troca de serviço e horários que ainda não chegaram não mudam. Usa a rota de status individual, 4 por vez; se alguma falhar, as outras seguem e a tela diz quais faltaram | Testado (lógica) / Implementado (tela) | Sim | `test:attend-all` 9/9; build | Não testada | Publicado | `src/lib/attendAll.ts`, `dashboard/slots/page.tsx` | Não há desfazer em lote: corrigir um por um. Só na própria agenda (não na de membro da equipe) | Publicar e testar na conta da Michele |
 | F14 | Organizações | Controle multi-provider/equipes | Planejado | Não | Não | Não | Não | Roadmap apenas | Suspenso | Não implementar nesta etapa |
 
 ---
@@ -300,3 +312,267 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Testes**: `test:reminders` 29/29 (novo) e demais scripts aprovados. `test:rules` não executado (regras inalteradas).
 * **Build**: Aprovado. **`next start` local**: cron 401 sem senha ou com senha errada; webhook verifica o token (200/403), aceita só POST assinado (200/401).
 * **BLOQUEADO**: envio real. Causa: falta conectar a API oficial do WhatsApp (conta Meta, número, modelo `lembrete_agendamento` aprovado, variáveis no Vercel, secrets `CRON_SECRET`/`APP_URL` no GitHub). Impacto: sem isso a tela permite configurar, mas nada é enviado. Ação: seguir `docs/WHATSAPP_LEMBRETES.md`. Responsável sugerido: administrador do Retoria.
+## Verificação 2026-11-12
+
+* **Branch**: `feat/autoatendimento-cliente` (a partir de `main` `ec805af`), sem merge até autorização do usuário. Independente de `feat/lembretes-automaticos` (não publicado).
+* **Backup prévio**: `Documentos/Retoria-backups/Retoria-2026-11-12.bundle` (verificado).
+* **DIVERGÊNCIA IDENTIFICADA**: os avisos push (FCM) já existiam no código (`sendPush.ts`, `usePushNotification`, banner no painel) e não constavam na matriz. Tinham três defeitos: envio disparado sem aguardar (a função podia ser congelada antes de enviar), ícone `/icon-192.png` inexistente (404 em produção) e aviso duplicado no service worker. Corrigidos em F50.
+* **Alterações**: F48, F49, F50. Campos novos nos leads: `canceladoPor: "cliente"`, `canceladoEm`, `remarcadoPara`, `remarcadoDe`. Nenhuma regra nova do Firestore.
+* **TypeScript**: sem erros. **Lint**: arquivos novos sem problemas; alterados com a mesma contagem por regra da `main`.
+* **Testes**: `test:customer-appointments` 25/25 (10 novos) e demais scripts aprovados. `test:rules` não executado (regras inalteradas).
+* **Build**: Aprovado. **Teste manual**: Não executado (rotas dependem das credenciais do servidor; avisos dependem de aparelho real).
+* **Ajuste a pedido do usuário**: confirmação automática removida antes de publicar; o pedido da página pública continua entrando como Novo.
+* **Deploy**: merge em `main` (`294327a`) e publicação pela integração do Vercel (status success).
+* **Pós-deploy em produção (sem login)**: `/`, `/dashboard/leads`, `/firebase-messaging-sw.js` e `/dashboard/app-icon` 200; `push-test` 401 sem login; cancelamento 400 com dados inválidos e 404 para página inexistente; `remarcarDe` inválido 400.
+* **NÃO TESTADO em produção**: cancelar, remarcar e agendar de novo com agendamento real; avisos em aparelho real (Android e iPhone).
+
+## Verificação 2026-11-13
+
+* **Branch**: `feat/brindes` (a partir de `main` `ec6fef2`), sem merge até autorização do usuário.
+* **Backup prévio**: `Documentos/Retoria-backups/Retoria-2026-11-13.bundle` (verificado).
+* **Alterações**: F51. Coleções novas `professionals/{id}/giftCampaigns/{campanha}` e `.../deliveries/{chave da cliente}`, lidas e gravadas só por rotas do servidor (nenhuma regra nova do Firestore). O id da entrega é a chave da cliente (WhatsApp sem DDI; sem telefone, o nome), criada com `create()`: uma segunda entrega para a mesma cliente é recusada pelo banco (409).
+* **TypeScript**: sem erros. **Lint**: arquivos novos sem problemas; alterados com a mesma contagem por regra da `main`.
+* **Testes**: `test:gifts` 27/27 (novo) e demais scripts aprovados. `test:rules` não executado (regras inalteradas).
+* **Build**: Aprovado. **Teste manual**: Não executado (exige login e credenciais do servidor).
+* **Deploy**: merge em `main` (`b3c2367`) e publicação pela integração do Vercel (status success).
+* **Pós-deploy em produção (sem login)**: `/`, `/dashboard/brindes`, `/dashboard/leads`, `/dashboard/lembretes` e `/dashboard/slots` 200; rotas `gifts` (lista, detalhe, entregar, desfazer) 401 sem login.
+* **NÃO TESTADO em produção**: criar a campanha, entregar e desfazer com agendamentos reais; selo nos agendamentos.
+
+## Verificação 2026-11-18
+
+* **Branch**: `fix/cor-atendido` (a partir de `main` `fd50685`). Backup prévio: `Documentos/Retoria-backups/Retoria-2026-11-18.bundle` (verificado).
+* **Alteração**: cor padrão de Atendido na agenda (Horários) de violeta `#8B5CF6` para dourado `#B45309`, a pedido do usuário (parecida com o azul de Agendado). Quem tinha salvo as cores com o violeta padrão também passa ao dourado; outra cor escolhida é mantida. Contraste do texto branco: 5,02:1.
+* **TypeScript**: sem erros. **Lint**: igual à `main`. **Build**: Aprovado. **Teste manual**: Não executado.
+
+## Verificação 2026-11-19
+
+* **Branch**: `feat/natalia-unhas` (a partir de `main` `46eb022`). Backup prévio: tag `backup/antes-natalia-2026-11-19` e `Documentos/Retoria-backups/Retoria-2026-11-19-antes-natalia.bundle` (verificado).
+* **Pedido**: novo agendamento para a Natália Coelho (unhas), sem misturar com a Michele. Decisão do usuário: mesmo sistema, conta própria (dados isolados por conta).
+* **Alterações**: F52. Nenhuma regra nova do Firestore.
+* **Testes**: `test:themes` 13/13; `test:rules` 81/81. **Build**: Aprovado. **Teste manual**: Não executado.
+* **NÃO FEITO**: criação da conta da Natália (exige login de administrador em produção) e cadastro dos serviços.
+* **Deploy**: merge em `main` (`41ac209`) e publicação pela integração do Vercel (status success).
+* **Pós-deploy em produção (sem login)**: `/`, `/admin`, `/login`, `/dashboard/personalization` 200; `/api/admin/me` sem login responde `isAdmin: false`.
+* **NÃO TESTADO em produção**: tema Nude Rosé aplicado numa conta real; ativação da conta da Natália.
+* **Pendências do usuário**: criar login de administrador (Firebase + `ADMIN_UIDS` no Vercel + Redeploy). Decisão: o painel da Natália é ativado com um e-mail do usuário e depois o login passa para o e-mail dela (botão "Trocar e-mail de acesso" no `/admin`, a criar quando ele avisar).
+* **Link de ativação da Natália**: o usuário não tem conta de administrador nem acesso ao projeto Firebase `retoria-app`. A pedido dele, publicada uma rota temporária (`/api/maintenance/license-token`, commit `6beb3d2`) protegida por chave secreta guardada só fora do repositório (no código, apenas o SHA-256). Sem chave: 404. Gerado um link (plano Individual, 365 dias, "Natália Coelho Unhas"), conferido em `/api/activate/<token>`. Rota removida em seguida.
+* **Decisão do usuário**: ele ativa o painel da Natália com o e-mail dele; quando pedir, o login passa para o e-mail dela.
+* **DIVERGÊNCIA IDENTIFICADA**: o primeiro acesso (`/professional/onboarding`) estava quebrado para contas novas desde a correção de segurança de junho: a tela gravava `professionalStatus`/`plan`/`trialEndsAt` pelo cliente, campos que as regras do Firestore bloqueiam ("Missing or insufficient permissions"). A Michele não foi afetada (cadastrada antes). F04 constava como homologado.
+* **Correção**: nova rota `POST /api/professionals/[id]/onboarding` (Admin SDK, só o próprio dono): valida nome, link e telefone, recusa link já usado por outra conta, só passa de `onboarding` para `trial`, mantém o plano e as datas gravados na ativação e cria/atualiza `accounts/{uid}`. A tela passou a chamar essa rota. Regras do Firestore inalteradas.
+* **Fora do escopo, registrado**: `/register` no modo profissional também grava esses campos pelo cliente e deve falhar do mesmo jeito (só abre com token na URL).
+* **Deploy da correção**: `52b95aa` (Vercel success). **Homologado pelo usuário**: primeiro acesso da conta da Natália concluído em produção; página pública `/p/natalia-coelho-unhas` no ar.
+
+## Verificação 2026-11-24
+
+* **Branch**: `fix/atendido-verde` (a partir de `main` `42a24bc`). Backup prévio: `Documentos/Retoria-backups/Retoria-2026-11-24.bundle` (verificado).
+* **Alteração**: cor padrão de Atendido na agenda de dourado `#B45309` para verde-escuro `#166534`, a pedido do usuário (o dourado confundia). Quem tinha salvo o violeta ou o dourado padrão também passa ao verde-escuro; outra cor escolhida é mantida. Texto branco 7,13:1; diferença de luminância para o verde dos livres 3,13:1.
+* **TypeScript**: sem erros. **Build**: Aprovado. **Teste manual**: Não executado.
+
+## Verificação 2026-11-24 (2)
+
+* **Branch**: `feat/animacoes-pagina-publica` (a partir de `main` `c7a9cfa`). Backup prévio: `Documentos/Retoria-backups/Retoria-2026-11-24-b.bundle` (verificado).
+* **Alterações**: F52. Animações com fill `backwards` (não deixam transform aplicado, para não prender elementos fixos); o resumo fixo fica fora do cartão (o estilo "vidro" usa backdrop-filter).
+* **TypeScript**: sem erros. **Lint**: igual à `main` nos arquivos alterados. **Testes**: `test:themes`, `test:slot-stripes`, `test:other-times`, `test:customer-appointments` aprovados.
+* **Build**: Aprovado. **Demonstração local** (`next dev`, página temporária com dados de exemplo, fora do commit): resumo fixo sobe ao escolher serviço, barra de progresso avança, troca de etapa e calendário OK, confirmação com confete e check desenhado OK, sem erros no console.
+* **Não verificado**: página real em produção e esqueleto de carregamento (depende do servidor de horários).
+* **Deploy**: merge em `main` (`05056aa`) e publicação pela integração do Vercel (status success). Pós-deploy: `/` 200, página pública real 200 e usando as animações, `/demo-animacoes` 404 (demonstração não publicada; removida do computador).
+* **NÃO TESTADO em produção**: fluxo completo no celular com dados reais.
+
+## Verificação 2026-11-24 (3)
+
+* **Branch**: `feat/status-taxa` (a partir de `main` `b73255a`). Backup prévio: `Documentos/Retoria-backups/Retoria-2026-11-24-c.bundle` (verificado).
+* **Alterações**: F53. Decisões do usuário: com taxa pendente a cliente fica **bloqueada** até a baixa; vale só para marcações a partir de hoje (o campo `taxaNaoComparecimento` só é criado na troca de status, então agendamentos antigos não têm taxa). Limpeza automática de horários (`slots/cleanup`) passou a respeitar `manterNaAgenda`.
+* **TypeScript**: sem erros. **Lint**: arquivos novos sem problemas; alterados com a mesma contagem por regra da `main`.
+* **Testes**: `test:lead-status` 25/25 (novo), `test:revenue` 43/43 (2 novos) e demais scripts aprovados. `test:rules` não executado (regras inalteradas; campos novos gravados pelo servidor).
+* **Build**: Aprovado. **Teste manual**: Não executado (painel e página pública dependem de login e do servidor).
+* **Deploy**: merge em `main` (`0bef6b3`) e publicação pela integração do Vercel (status success).
+* **Pós-deploy em produção (sem login)**: `/`, `/dashboard/leads`, `/dashboard/slots` e página pública real 200; rotas `fee` e `status` 401 sem login; `customer-lookup` responde com `taxaPendente: null` para telefone sem taxa.
+* **NÃO TESTADO em produção**: pergunta de liberar horário, cancelados na agenda, aviso e bloqueio da taxa, dar baixa — exigem login e cliente de teste.
+
+## Verificação 2026-11-24 (4)
+
+* **Branch**: `chore/avisos-no-perfil` (a partir de `main` `58731cb`).
+* **Alteração**: a pedido do usuário, o cartão "Avisos de agendamento" (F50) saiu de Leads e foi para Editar Perfil → aba App. O cartão "Taxa de não comparecimento" continua em Leads.
+* **TypeScript**: sem erros. **Lint**: igual à `main`. **Build**: Aprovado. **Teste manual**: Não executado.
+
+## Verificação 2026-11-24 (5)
+
+* **Branch**: `feat/pix-e-zoom` (a partir de `main` `3936844`).
+* **Alterações**: (1) chave Pix na configuração da taxa (Leads → Taxa de não comparecimento) e no aviso da página pública, com botão "Copiar chave Pix"; (2) zoom automático do iPhone ao tocar nos campos da página pública: os 5 campos passam a ter fonte de 16px no celular (o iOS só aproxima abaixo disso). O zoom por pinça continua liberado (página pública sem `maximum-scale`).
+* **TypeScript**: sem erros. **Lint**: igual à `main`. **Testes**: `test:lead-status` 26/26 (1 novo) e demais aprovados. **Build**: Aprovado.
+* **Demonstração local** (celular 375px, consulta de telefone simulada): aviso com chave Pix e botão; botão muda para "Chave copiada!"; envio do pedido bloqueado; campos com 16px; sem erros no console. Leitura da área de transferência bloqueada pelo navegador de teste (cópia em si não conferida).
+* **Pendente do usuário**: cadastrar a chave Pix no cartão da taxa (o servidor de produção não é acessível daqui).
+* **Deploy**: merge em `main` (`6f53694`), Vercel success. Pós-deploy: `/`, `/dashboard/leads` e página pública 200; página pública publicada já tem o botão "Copiar chave Pix"; `customer-lookup` responde normalmente.
+
+## Verificação 2026-11-25
+
+* **Branch**: `feat/adicionais` (a partir de `main` `a407605`). Backup prévio: `Documentos/Retoria-backups/Retoria-2026-11-25-adicionais.bundle` (verificado).
+* **Pedido**: janela de serviços adicionais na página pública ao escolher o serviço, e cadastro dos adicionais em Serviços.
+* **Alterações**: F54. Nenhuma regra nova do Firestore (serviços já são gravados só pelo dono).
+* **Lint**: arquivos novos sem problemas; alterados com a mesma contagem da `main`.
+* **Testes**: `test:service-addons` 20/20 (novo), `test:themes` 13/13, `test:customer-appointments` 25/25, `test:gifts` 27/27, `test:revenue` 43/43. `test:rules` não executado (regras inalteradas). **Build**: Aprovado.
+* **Deploy**: merge em `main` (`508d09b`) e publicação pela integração do Vercel (status success). `/p/natalia-coelho-unhas` e `/dashboard/services` 200.
+* **NÃO TESTADO**: janela de adicionais e cadastro na tela (sem credenciais locais do Firebase para abrir o app aqui); depende de cadastrar os adicionais.
+* **Ajuste pedido pelo usuário (mesmo dia)**: adicional não consome tempo. `serviceAgendaMinutes` devolve 0 para `adicional: true` (vale também para adicional já cadastrado com duração); usado em `bookings/create`, `next-slots` e no total da página pública. No cadastro, o campo de duração some e o adicional é salvo com "0 min". `test:service-addons` 24/24; build aprovado. Branch `fix/adicional-sem-tempo`.
+* **Deploy do ajuste**: merge em `main` (`77752f0`), Vercel success; `/p/natalia-coelho-unhas` e `/dashboard/services` 200. Não testado na tela.
+
+## Verificação 2026-11-25
+
+* **Branch**: `feat/cabecalho-publico` (a partir de `main` `85da4c7`). Backup prévio: `Documentos/Retoria-backups/Retoria-2026-11-25.bundle` (verificado).
+* **Alterações** (página pública, a pedido do usuário, sem biblioteca nova):
+  * Logo: ao enviar em Editar Perfil, se a imagem tem fundo liso, o desenho é recortado e recolocado no centro do quadrado (`src/lib/logoCentering.ts`); fotos ficam como estão. Logos já enviados só mudam se forem reenviados. Moldura do logo com fundo branco, sombra e contorno na cor da página.
+  * Mensagem padrão nova ("Que bom ter você aqui! Agende seu horário em poucos toques: escolha o serviço, o dia e pronto."); os dois textos padrão antigos gravados nos perfis passam a mostrar a nova. Cadastros novos gravam a mensagem vazia (usa o padrão).
+  * Botão "Meus agendamentos" em destaque: cartão na cor da página, ícone, subtítulo "Consultar, remarcar ou cancelar".
+* **TypeScript**: sem erros. **Lint**: igual à `main`. **Testes**: `test:logo-centering` 10/10 (novo) e demais aprovados. **Build**: Aprovado.
+* **Demonstração local** (celular 375px, tema parecido com o da Michele): cabeçalho e botão conferidos; centralização no navegador com logo deslocado: margens antes 85/7 px (esq./dir.), depois 66/64 px.
+* **Deploy**: merge em `main` (`d909ef4`), Vercel success. Pós-deploy: `/`, `/dashboard/profile` e página pública 200; página pública publicada já tem o botão "Meus agendamentos" novo e a mensagem nova. Logo da Michele só centraliza depois de reenviado no perfil.
+
+## Verificação 2026-11-25 (2)
+
+* **Branch**: `feat/pagina-publica-visual` (a partir de `main` `891d0e6`). Backup prévio: `Documentos/Retoria-backups/Retoria-2026-11-25-b.bundle` (verificado).
+* **Alterações** (página pública, escolhidas pelo usuário, sem biblioteca nova):
+  * Cabeçalho com capa em degradê na cor da página e logo redondo sobreposto.
+  * WhatsApp, Instagram, Ligar e Como chegar em botões redondos lado a lado.
+  * Mapa recolhido em "Ver no mapa": o mapa do Google só carrega ao tocar, o que deixa a página mais leve.
+  * Cartões de serviço: fotos mantidas, preço em destaque ao lado do nome, duração em etiqueta visível; sem foto, ícone na cor da página no lugar do quadro escuro "Procedimento".
+  * Selo "Mais pedido": serviço com mais agendamentos nos últimos 90 dias (mínimo 3, sem empate). Rota `/api/p/[slug]/popular` devolve só o id do serviço, em cache de 1 h.
+  * Fundo com brilho suave na cor da página e botões desativados em cinza claro.
+  * Rodapé "Desenvolvido por William Teixeira".
+* **TypeScript**: sem erros. **Lint**: arquivos novos sem problemas; alterados iguais à `main`.
+* **Testes**: `test:popular-service` 9/9 (novo) e demais aprovados. **Build**: Aprovado.
+* **Demonstração local** (celular 375px, tema parecido com o da Michele): capa, logo redondo, três botões de contato, mapa só carregado ao tocar, cartões com preço e duração, selo, rodapé conferidos.
+* **Não verificado**: fotos reais de serviço (só servidas em produção) e o selo com dados reais.
+* **Deploy**: merge em `main` (`705c1d6`), Vercel success. Pós-deploy: `/` e página pública 200; página publicada já tem mapa recolhido, selo e rodapé; rota `popular` responde (400 para id inválido, `null` para profissional que não é da página).
+
+## Verificação 2026-11-25 (3)
+
+* **Branch**: `feat/chave-por-conta` (a partir de `main` `87b74c1`). Backup prévio: `Documentos/Retoria-backups/Retoria-2026-11-25-c.bundle` (verificado).
+* **Pedido**: o que é feito para a Michele não pode ir para a Natália sem autorização, e vice-versa. Decisões do usuário: chave por conta; a Natália mantém tudo o que já foi publicado; serviços adicionais saem da Michele; correções de erro valem para as duas.
+* **Alterações**: `src/lib/accountFeatures.ts` (ADR 5); serviços adicionais (página pública e cadastro em Serviços) só com `hasFeature(..., "servicosAdicionais")`, ligado só para a Natália; regra registrada em `AGENTS.md` (seção 6).
+* **TypeScript**: sem erros. **Testes**: `test:account-features` 3/3 (novo), `test:service-addons` 24/24. **Build**: Aprovado. **Lint**: igual à `main`.
+* **Deploy (2026-11-26)**: merge `24e1691` em `main` com autorização do usuário ("Pode publicar"); push como ViniciusMatoba; Vercel "Deployment has completed". Pós-deploy: `/`, `/login` e `/p/natalia-coelho-unhas` respondem 200 e o código da chave por conta está no JS publicado. **Status**: Implementado e Testado; falta homologar (Michele sem adicionais, Natália com adicionais).
+
+## Verificação 2026-11-26
+
+* **Branch**: `feat/visual-app-michele` (a partir de `main` `693525b`). Backup prévio: `Documentos/Retoria-backups/Retoria-2026-11-26.bundle` (verificado).
+* **Pedido**: página da cliente com "cara de app", inspirada numa referência enviada pelo usuário, mantendo o fluxo atual (serviço → dia e horário em linhas → dados) e as fotos, valores, tempo e descrição. Itens 1 a 7 aprovados ("Pode seguir"). Só para a Michele (ADR 5).
+* **Alterações**: chave `visualApp` em `src/lib/accountFeatures.ts`; na página pública, com a chave ligada: etapas numeradas com nome e ✓, títulos grandes com a primeira palavra na cor da marca, cartão com cantos de 28px e moldura na cor da marca, horários em pílulas, seta de voltar no topo (sem os botões "Voltar" de baixo), tela "Confirme seu agendamento" antes de enviar e foto de trabalho na capa (primeiro serviço com foto). Sem a chave, nada muda.
+* **TypeScript**: sem erros. **Testes**: todos os `test:*` aprovados; `test:account-features` 6/6. **Build**: Aprovado. **Lint**: igual à `main`. **Governança**: OK.
+* **Demonstração local** (celular 375px): fluxo completo serviço → horário → dados → confirmação → pedido registrado; seta de voltar mantém os dados digitados; com o uid da Natália a página continua no visual antigo.
+* **Desbloqueado**: o usuário informou o link `/p/michele-moraes-sobrancelhas`; uid lido em `/api/p/{slug}` e gravado em `ACCOUNTS.michele`. `test:account-features` 6/6.
+* **Deploy (2026-11-26)**: merge `0185a5c` em `main` com autorização do usuário ("Pode publicar"); build aprovado antes do merge; Vercel success. Pós-deploy (celular 375px): `/p/michele-moraes-sobrancelhas` mostra etapas numeradas, "Escolha seu serviço" e foto de capa (arte do serviço Brow Lamination); `/p/natalia-coelho-unhas` segue no visual antigo. **Status**: Implementado e Testado; falta homologar o agendamento real até a tela de confirmação.
+
+## Verificação 2026-11-26 (2)
+
+* **Branch**: `fix/capa-degrade-michele` (a partir de `main` `e58baa1`).
+* **Pedido**: tirar a foto da capa da Michele (usava a arte do Brow Lamination) e voltar ao degradê de antes, por enquanto.
+* **Alteração**: `coverImageUrl` fixo em `null` na página pública; o cabeçalho segue aceitando foto de capa para uso futuro. Demais itens do visual de app mantidos.
+* **TypeScript**: sem erros. **Build**: Aprovado. **Lint**: igual à `main`.
+
+* **Deploy (2026-11-26)**: merge `1dc9c0f` em `main` com autorização do usuário ("Pode publicar"); Vercel success. Pós-deploy (celular 375px): `/p/michele-moraes-sobrancelhas` com capa em degradê, sem foto, e etapas numeradas mantidas.
+
+## Verificação 2026-11-26 (3)
+
+* **Branch**: `fix/taxa-pendente-no-painel` (a partir de `main` `33b6cff`).
+* **Relato**: cliente com taxa pendente (confirmada pela página pública: `/api/customer-lookup` devolve `taxaPendente` R$ 30) não aparecia em Leads, sem como dar baixa ou dispensar.
+* **Causa**: Leads carrega só os 50 agendamentos criados mais recentemente (`orderBy createdAt` + `limit`); um agendamento antigo com taxa pendente ficava fora da lista.
+* **Correção** (vale para as duas contas, ADR 5): Leads também escuta `where("taxaNaoComparecimento.status", "==", "pendente")` e junta com a lista (conta única e "todos" com equipe). Nenhum dado alterado.
+* **TypeScript**: sem erros. **Testes**: todos os `test:*` aprovados. **Build**: Aprovado. **Lint**: igual à `main`. **Governança**: OK. **Pendente**: confirmar no painel real (não há acesso de leitura autenticada aqui).
+
+* **Deploy (2026-11-26)**: merge `616812a` em `main` com autorização do usuário ("Pode publicar"); Vercel success; `/` e `/dashboard/leads` respondem 200. **Status**: Implementado e Testado; falta o usuário confirmar no painel que a Débora aparece com "Dar baixa"/"Dispensar".
+
+## Verificação 2026-11-28
+
+* **Branch**: `feat/arte-e-quantidade` (a partir de `main` `b32333c`). Backup prévio: `Documentos/Retoria-backups/Retoria-2026-11-28-arte-quantidade.bundle` (verificado).
+* **Pedido (Natália)**: aviso "Arte Manual" e foto da arte para Esmaltação em gel e Banho de gel; Reposição de unha quebrada cobrada por unha, com a cliente escolhendo a quantidade.
+* **Alterações**: F55, ligadas só na conta da Natália (ADR 5). Campos novos nos serviços: `cobrarPorQuantidade`, `unidadeQuantidade`, `quantidadeMax`, `pedirFotoArte`. Nos agendamentos: `servicos[].quantidade`, `servicos[].precoUnitario`, `fotoArteUrl`, `fotoArteStoragePath`. Regras do Firestore e do Storage inalteradas (foto gravada pelo Admin SDK).
+* **Lint**: arquivos novos sem problemas.
+* **Testes**: `test:service-extras` 24/24 (novo), `test:service-addons` 24/24, `test:themes` 13/13, `test:customer-appointments` 25/25, `test:gifts` 27/27, `test:revenue` 43/43. **Build**: Aprovado.
+* **Deploy**: merge em `main` (`d2a9961`), Vercel success.
+* **Pós-deploy (sem login)**: envio de foto na conta da Michele recusado ("indisponível"); na da Natália, arquivo que não é imagem recusado; link `/arte` inválido 404 e válido 302; páginas da Natália, da Michele e `/dashboard/services` 200.
+* **NÃO TESTADO**: envio real de foto (gravação no Storage pelo Admin SDK) e a tela com quantidade; depende de ligar as opções nos serviços da Natália.
+
+## Verificação 2026-11-28 (2)
+
+* **Branch**: `feat/visual-app-natalia` (a partir de `main` `02a20a1`). Backup prévio: `Documentos/Retoria-backups/Retoria-2026-11-28-visual-natalia.bundle` (verificado).
+* **Autorização do usuário**: "Pode incluir as melhorias no perfil do cliente, do que fizemos no da Michele" → chave `visualApp` ligada também na Natália (ADR 5).
+* **Ajuste**: a tela "Confirme seu agendamento" mostra a foto da arte (ou aviso de que não há foto) quando algum serviço pede a foto. Quantidade e valor já usavam o nome e o preço calculados.
+* **Testes**: `test:account-features` 8/8, `test:service-extras` 24/24, `test:service-addons` 24/24, `test:themes` 13/13, `test:customer-appointments` 25/25. **Build**: Aprovado. **Teste manual**: Não executado.
+* **Deploy**: merge em `main` (`6205639`), Vercel success. Páginas da Natália e da Michele 200.
+* **Conferido no navegador (celular 375px, sem enviar nada)**: página da Natália com o visual de app (etapas numeradas, títulos grandes); ao escolher "Banho de Gel - Mãos" aparecem o aviso "Arte Manual" com o botão da foto e a janela de adicionais (Pó cromado, Reposição de unha quebrada, Francesinha).
+* **Observado na configuração dela**: "Quantas? 1 unha" aparece no Banho de Gel e não na Reposição de unha quebrada — "Cobrar por quantidade" parece ligado no serviço errado. Avisado ao usuário.
+* **Ajuste pedido pelo usuário (28/11)**: com quantidade 1, o nome do serviço sai sem "(1 unha)" na mensagem do WhatsApp, no pedido de outros horários e no agendamento; "(3 unhas)" continua para 2 ou mais. Branch `fix/sem-quantidade-um`; `test:service-extras` 24/24; build aprovado.
+* **Deploy do ajuste**: merge em `main` (`a4a44af`), Vercel success; página da Natália 200. Não testado na tela.
+
+## Verificação 2026-12-02
+
+* **Branch**: `feat/telefones-vinculados` (a partir de `main` `86a8030`). Backup prévio: `Documentos/Retoria-backups/Retoria-2026-12-02.bundle`.
+* **Pedido**: cliente com 2 números (Rosangela Maciel Trindade: 11971754214 principal e 11964058934) num cadastro só. Decisão do usuário: manter os 2 números; principal 11971754214. Só para a Michele (ADR 5, chave `telefonesVinculados`).
+* **Alterações**: Clientes → Editar cadastro → "Outros números" (Vincular / Desvincular). Ao vincular, os agendamentos do outro número passam para o principal (`telefoneUsado` guarda o número usado), o cadastro duplicado sai, as notas são juntadas e entregas de brinde passam para o principal. Vínculo em `professionals/{pid}/phoneAliases/{outro}` (só Admin SDK). Agendamentos, consulta "Meus agendamentos", cancelamento e reconhecimento de cliente/taxa pela página pública usam o número principal quando a cliente digita o outro. Troca do número principal em Editar cadastro leva os vínculos junto.
+* **TypeScript**: sem erros. **Testes**: todos os `test:*` aprovados; `test:phone-links` 10/10 (novo). **Build**: Aprovado (primeira tentativa parou com `spawn EPERM` do Windows depois de compilar; segunda aprovada com `.next` limpo). **Lint**: igual à `main`; arquivos novos sem problemas. **Governança**: OK.
+* **Não verificado**: vínculo real no banco (exige login da dona); conferir na homologação com a Rosangela.
+
+* **Deploy (2026-12-02)**: merge `e78da7d` em `main` com autorização do usuário ("Pode publicar"); Vercel success. Pós-deploy: `/`, `/dashboard/clientes` e `/p/michele-moraes-sobrancelhas` respondem 200; `/customers/links` sem login responde 401; consulta pelo número principal da Rosangela reconhece a cliente. **Status**: Implementado e Testado; falta vincular o 11964058934 no painel e homologar.
+
+## Verificação 2026-12-03
+
+* **Branch**: `feat/agenda-sem-cancelados` (a partir de `main` `e52e5f7`).
+* **Pedido**: tirar da agenda os agendamentos "Cancelado" (apareciam esmaecidos depois do horário). Só para a Michele (ADR 5, chave `ocultarCanceladosAgenda`).
+* **Alteração**: `showsInAgenda` aceita `{ ocultarCancelados }`; com a chave, "Cancelado" some da agenda (dia e mês), exceto se a profissional escolheu manter o horário reservado (`manterNaAgenda`). "Não compareceu" e "Perdido" continuam. Natália sem mudança.
+* **TypeScript**: sem erros. **Testes**: todos os `test:*` aprovados; `test:lead-status` 30/30. **Build**: Aprovado. **Lint**: igual à `main`. **Governança**: OK. **Não verificado**: agenda real (exige login).
+* **Deploy**: merge `f6b509f` na `main`, Vercel com status `success` em 2026-12-03; rota do painel responde 200. Falta homologar na agenda da Michele (exige login).
+
+
+## Verificação 2026-12-08
+
+* **Branch**: `feat/sabrina-estetica` (a partir de `main` `5577904`). Backup prévio: tag `backup/antes-sabrina-2026-12-08` e `Documentos/Retoria-backups/Retoria-2026-12-08-antes-sabrina.bundle` (verificado).
+* **Pedido**: nova conta para Sabrina Gomes (procedimentos estéticos), no mesmo sistema, com conta própria. Decisões do usuário: ligar `visualApp` e `ocultarCanceladosAgenda` para ela; ativar com e-mail do usuário, como na Natália, e trocar depois; tema provisório (sugestão: "Essência Elegante"); nome do negócio a definir.
+* **Alteração**: rota temporária `POST /api/maintenance/license-token` volta, com chave nova (só o SHA-256 no código), para gerar o link de ativação. **Deve ser removida logo após o uso.**
+* **TypeScript**: sem erros. **Testes**: `test:themes` 13/13, `test:account-features` 8/8. **Build**: Aprovado. `test:rules` não executado (regras inalteradas).
+* **Pendente**: publicar, gerar o link, ativar, remover a rota, ligar as novidades com o uid da Sabrina em `src/lib/accountFeatures.ts`.
+* **Deploy da rota**: merge `9e6aa15` na `main`, Vercel success. Rota sem chave responde 404; com a chave gerou o link de ativação da Sabrina (Individual, 365 dias). Página `/ativar/<código>` responde 200.
+* **Rota removida** logo depois do uso (commit seguinte). Falta: ativar a conta e ligar `visualApp` e `ocultarCanceladosAgenda` com o uid dela.
+
+## Verificação 2026-12-08 (salvar na agenda)
+
+* **Branch**: `feat/salvar-na-agenda` (a partir de `main` `3e9d929`). Backup: `Documentos/Retoria-backups/Retoria-2026-12-08-salvar-agenda.bundle`.
+* **Pedido**: botão "Salvar na agenda do celular" depois de agendar, só na Michele (ADR 5, chave `salvarNaAgenda`).
+* **TypeScript**: sem erros. **Testes**: todos os `test:*` aprovados (`test:calendar-event` 14/14, `test:account-features` 9/9). **Build**: Aprovado. **Lint**: página pública igual à `main`; arquivos novos sem avisos. **Governança**: OK.
+* **Pré-visualização** (página temporária, não versionada, com envio simulado): botão aparece na tela "Pedido registrado!"; link do Google com 09:30 de São Paulo = 12:30 UTC; rota `.ics` responde 200 `text/calendar` e 400 com data inválida.
+* **Não verificado**: abrir o `.ics` num iPhone real e o Google Agenda num Android real.
+* **Deploy**: merge `f32f118` na `main`, Vercel `success` em 2026-12-08. Em produção `/api/calendar/ics` responde 200 `text/calendar` com o horário e os dois lembretes; página da Michele 200. Falta homologar num iPhone e num Android.
+
+## Verificação 2026-12-09 (abrir agendamento pelos clientes)
+
+* **Branch**: `feat/abrir-agendamento-clientes` (a partir de `main` `384a756`). Backup: `Documentos/Retoria-backups/Retoria-2026-12-09-abrir-agendamento.bundle`.
+* **Pedido**: em Clientes, tocar num agendamento do histórico e ir direto para ele, para alterar, cancelar ou remarcar. Só na Michele (ADR 5).
+* **TypeScript**: sem erros. **Testes**: todos os `test:*` aprovados (`test:agenda-link` 5/5, `test:account-features` 10/10). **Build**: Aprovado. **Lint**: Clientes 0/0 e Agenda 57/57, iguais à `main`. **Governança**: OK.
+* **Não verificado**: o clique de verdade no painel (exige login na conta da Michele).
+* **Deploy**: merge `0f14ca7` na `main`, Vercel `success` em 2026-12-09. Em produção `/dashboard/clientes`, `/dashboard/slots?lead=` e a página da Michele respondem 200. Falta homologar o clique com login.
+
+## Verificação 2026-12-09 (correção: abrir a edição pelos clientes)
+
+* **Branch**: `fix/abrir-edicao-clientes` (a partir de `main` com o deploy anterior). Backup: `Documentos/Retoria-backups/Retoria-2026-12-09-abrir-edicao.bundle`.
+* **Problema relatado**: a Agenda abria, mas não ia ao agendamento nem mostrava a tela para alterar.
+* **Causa provável**: o `?lead=` era lido na primeira renderização; na navegação pelo link o endereço novo ainda não está em `window.location` nesse momento, então nada era aberto.
+* **Correção**: leitura do `?lead=` dentro do listener dos agendamentos; abre a tela de edição (`handleOpenEditModal`) com a agenda no dia dele.
+* **TypeScript**: sem erros. **Testes**: todos os `test:*` aprovados. **Build**: Aprovado. **Lint**: Agenda 57/57, igual à `main`. **Governança**: OK.
+* **Não verificado**: o clique com login (painel exige conta).
+* **Deploy**: merge `f9a84f9` na `main`, Vercel `success` em 2026-12-09. Clientes e Agenda respondem 200 em produção. Falta homologar o clique com login.
+
+## Verificação 2026-12-14 (atender todos)
+
+* **Branch**: `feat/atender-todos` (a partir de `main` `b98773c`). Backup: `Documentos/Retoria-backups/Retoria-2026-12-14-atender-todos.bundle`.
+* **Pedido**: botão ao lado de "Bloquear dia todo" para marcar todos os clientes do dia como Atendido de uma vez. Só na Michele (ADR 5).
+* **Testes**: todos os `test:*` aprovados, menos `test:rules`, não executado (regras inalteradas); `test:attend-all` 9/9, `test:account-features` 11/11. **Build**: Aprovado. **Lint**: Agenda 57/57, igual à `main`.
+* **Não verificado**: o botão na tela e a gravação de verdade (painel exige login).
+* **Deploy**: merge `0808f48` na `main`, Vercel `success` em 2026-12-14. Agenda e página da Michele respondem 200 em produção. Falta homologar o botão com login.
+
+## Verificação 2026-12-14 (lembretes: remarcar com link e só na Michele)
+
+* **Branch**: `feat/lembretes-automaticos`, atualizado com a `main` (`merge` com conflitos resolvidos mantendo as duas versões em `PROJECT_CONTROL`, `ARCHITECTURE_DECISIONS`, `RISKS_AND_LIMITATIONS`, `package.json` e `lembretes/page.tsx`). Backup: `Documentos/Retoria-backups/Retoria-2026-12-14-lembretes-link.bundle`.
+* **Pedido**: no botão "Preciso remarcar", a resposta automática leva o link da página de agendamento para a cliente remarcar sozinha.
+* **Alterações**: `rescheduleReplyText` em `src/lib/reminders.ts` (link da página; sem página, WhatsApp do profissional); webhook usa a função. Pela regra de separação (ADR 5), chave `lembretesAutomaticos` só na Michele: cartão "Envio automático" escondido nas outras contas, rota de configuração responde 403 e o agendador ignora as outras contas.
+* **Meta**: app criado, número cadastrado e modelo `lembrete_agendamento` enviado para análise pelo usuário (2026-12-14). Falta: aprovação do modelo, token, variáveis no Vercel, secrets no GitHub, webhook e teste.
+* **Testes**: todos os `test:*` aprovados (`test:reminders` 32/32, `test:account-features` 12/12). `test:rules` não executado (regras inalteradas). **TypeScript**: sem erros. **Lint**: `lembretes/page.tsx` 2/2, igual à `main`; arquivos dos lembretes sem problemas. **Build**: Aprovado. **Governança**: OK.
+* **Não verificado**: envio real, webhook e resposta com link (dependem das variáveis no Vercel, da publicação e do modelo aprovado).

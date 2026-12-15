@@ -11,22 +11,32 @@ import {
   ChevronRight,
   ChevronLeft,
   Check,
+  Copy,
   Loader2,
   AlertCircle,
   Smartphone,
-  MessageCircle,
   Info,
+  Plus,
+  ArrowLeft,
+  CalendarPlus,
 } from "lucide-react";
 import PublicThemeProvider from "./PublicThemeProvider";
 import PublicServiceCard from "./PublicServiceCard";
+import ServiceAddonsModal from "./ServiceAddonsModal";
+import { ArtPhotoPicker, QuantityStepper, shrinkPhoto } from "./ServiceExtrasControls";
+import { clampQuantity, isPerUnit, lineName, lineTotal, maxQuantity, unitLabel, wantsArtPhoto, ART_MAX_BYTES } from "@/lib/serviceExtras";
+import { hasFeature } from "@/lib/accountFeatures";
+import { serviceAgendaMinutes, addonsFor, applyAddonChoice, hasMainService, isAddon, mainServices, removeMainService, selectedAddonsOf } from "@/lib/serviceAddons";
 import PublicProfessionalHeader from "./PublicProfessionalHeader";
-import AppointmentLookup from "./AppointmentLookup";
+import AppointmentLookup, { type RebookRequest } from "./AppointmentLookup";
 import { getDefaultThemeConfig, ThemeConfig, getBestTextColor } from "@/lib/themeUtils";
 import { getSlotDayStripeStyles, hexToRgba } from "@/lib/slotDayStripes";
 import { DESIRED_HOURS, buildOtherTimesMessage } from "@/lib/otherTimesMessage";
-import { getWhatsAppLink } from "@/lib/whatsapp";
+import { getWhatsAppLink, maskPhone } from "@/lib/whatsapp";
+import { brl, noShowFeeMessage } from "@/lib/leadStatus";
 import { isTooSoonForPublicBooking, getSaoPauloToday, timeToMinutes, minutesToTime } from "@/lib/timezone";
-import type { PublicAddress, ServiceLocationType } from "@/lib/contactUtils";
+import { formatPublicAddress, type PublicAddress, type ServiceLocationType } from "@/lib/contactUtils";
+import { googleCalendarUrl, icsUrl, prefersIcs, readCalendarEvent, type CalendarEventInput } from "@/lib/calendarEvent";
 import { auth } from "@/lib/firebase";
 
 // ── Duration helpers ──────────────────────────────────────────────────────────
@@ -87,6 +97,12 @@ export interface Service {
   imagemStoragePath?: string | null;
   imagemAlt?: string | null;
   imagemUpdatedAt?: number | null;
+  adicional?: boolean;
+  adicionaisIds?: string[] | null;
+  cobrarPorQuantidade?: boolean;
+  unidadeQuantidade?: string | null;
+  quantidadeMax?: number | null;
+  pedirFotoArte?: boolean;
 }
 
 export interface AvailableSlot {
@@ -104,6 +120,17 @@ export interface TeamMemberPublic {
 }
 
 // Demo data used in preview mode when real data is unavailable
+// Peças do confete da tela de confirmação. Valores fixos (o React não deve sortear na renderização).
+const CONFETTI_COLORS: (string | null)[] = [null, "#fbbf24", "#f472b6", "#34d399", "#60a5fa", null, "#a78bfa"];
+const CONFETTI = Array.from({ length: 22 }, (_, i) => ({
+  left: (i * 37 + 7) % 96 + 2,
+  delay: (i * 53) % 420,
+  dx: ((i * 29) % 90) - 45,
+  rot: 360 + ((i * 71) % 360),
+  color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+  round: i % 3 === 0,
+}));
+
 const DEMO_SERVICES: Service[] = [
   { id: "demo-1", nome: "Consulta Inicial", descricaoCurta: "Primeira consulta de avaliação completa", duracaoEstimada: "60 min", ativo: true },
   { id: "demo-2", nome: "Sessão Avulsa", descricaoCurta: "Sessão individual com atendimento personalizado", duracaoEstimada: "45 min", ativo: true },
@@ -159,27 +186,135 @@ export default function PublicBookingExperience({
   const [clientTelefone, setClientTelefone] = useState("");
   // Nome mascarado ("Maria S.") quando o telefone já tem cadastro com este profissional
   const [recognizedName, setRecognizedName] = useState<string | null>(null);
+  // Taxa de não comparecimento pendente deste telefone: mostra o aviso e não deixa enviar o pedido
+  const [pendingFee, setPendingFee] = useState<{ valor: number; primeiroNome: string; chavePix: string } | null>(null);
+  const [feeModalOpen, setFeeModalOpen] = useState(false);
+  const [pixCopied, setPixCopied] = useState(false);
+
+  const copyPix = async (key: string) => {
+    try {
+      await navigator.clipboard.writeText(key);
+    } catch {
+      // Navegadores antigos: copia por um campo temporário
+      const ta = document.createElement("textarea");
+      ta.value = key;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); } catch { /* sem cópia: a chave continua visível para copiar à mão */ }
+      document.body.removeChild(ta);
+    }
+    setPixCopied(true);
+    window.setTimeout(() => setPixCopied(false), 2500);
+  };
   const [clientObservacao, setClientObservacao] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [whatsappUrl, setWhatsappUrl] = useState("");
+  // Direção da última troca de etapa, para a animação (ajuste durante a renderização, sem efeito)
+  const [prevStep, setPrevStep] = useState(step);
+  const [stepDir, setStepDir] = useState<1 | -1>(1);
+  // Visual "app" (ligado por conta): tela "Confirme seu agendamento" depois dos dados
+  const [reviewing, setReviewing] = useState(false);
+  if (step !== prevStep) {
+    setStepDir(step > prevStep ? 1 : -1);
+    setPrevStep(step);
+    setReviewing(false);
+  }
+  // "Agendar de novo" / "Remarcar" vindos da consulta de agendamentos
+  const [pendingRebook, setPendingRebook] = useState<{ pid?: string; servicoIds: string[] } | null>(null);
+  const [rescheduleOf, setRescheduleOf] = useState<{ id: string; data: string; horario: string } | null>(null);
+  const [rebookNotice, setRebookNotice] = useState("");
+  const [wasRescheduled, setWasRescheduled] = useState(false);
+  // "Salvar na agenda do celular" (novidade da Michele)
+  const calendarOn = hasFeature(professional.id, "salvarNaAgenda");
+  const [calendarEvent, setCalendarEvent] = useState<CalendarEventInput | null>(null);
+
+  const startRebook = (request: RebookRequest) => {
+    setError("");
+    setRebookNotice("");
+    setSelectedDate("");
+    setSelectedSlot(null);
+    setRescheduleOf(request.reschedule ?? null);
+    setClientTelefone(maskPhone(request.telefone));
+    // Com equipe, troca para o profissional do agendamento; os serviços dele chegam depois (ver abaixo)
+    if (hasTeam && request.pid && request.pid !== activeProfessionalId) onSelectMember?.(request.pid);
+    setPendingRebook({ pid: request.pid, servicoIds: request.servicoIds });
+  };
+
+  // Quando os serviços do profissional certo estão carregados, marca os mesmos serviços e vai para data e horário.
+  // (Ajuste de estado durante a renderização, como recomenda o React, em vez de efeito.)
+  if (pendingRebook && !loadingMemberData && (!hasTeam || !pendingRebook.pid || activeProfessionalId === pendingRebook.pid)) {
+    const found = services.filter((sv) => pendingRebook.servicoIds.includes(sv.id) && sv.ativo !== false);
+    setPendingRebook(null);
+    setSelectedServices(found);
+    setStep(found.length > 0 ? 2 : 1);
+    setRebookNotice(
+      found.length === 0
+        ? "O serviço anterior não está mais disponível. Escolha um serviço para continuar."
+        : found.length < pendingRebook.servicoIds.length
+          ? "Um dos serviços anteriores não está mais disponível. Confira os serviços antes de concluir."
+          : ""
+    );
+  }
+
+  // Janela de adicionais aberta para um serviço principal (ex.: Francesinha para "Mão tradicional")
+  const [addonsFor_, setAddonsFor] = useState<Service | null>(null);
+  // Serviços adicionais: novidade ligada só nas contas autorizadas (lib/accountFeatures)
+  const addonsOn = hasFeature(professional.id, "servicosAdicionais");
+  const offeredAddons = (s: Service) => (addonsOn ? addonsFor(s, services) : []);
+  const mainList = addonsOn ? mainServices(services) : services;
+  // Visual "app": novidade ligada só nas contas autorizadas (lib/accountFeatures)
+  const appLook = hasFeature(professional.id, "visualApp");
+  // Foto na capa: desligada por enquanto a pedido do usuário (26/11/2026); a capa volta ao degradê.
+  // O cabeçalho continua aceitando `coverImageUrl` para quando houver uma foto escolhida para a capa.
+  const coverImageUrl: string | null = null;
+
+  // Quantidade por serviço (ex.: 3 unhas) e foto da arte: novidades da Natália (lib/accountFeatures)
+  const qtyOn = hasFeature(professional.id, "quantidadePorServico");
+  const artOn = hasFeature(professional.id, "fotoArte");
+  const [quantidades, setQuantidades] = useState<Record<string, number>>({});
+  const qtyOf = (s: Service) => (qtyOn ? clampQuantity(s, quantidades[s.id]) : 1);
+  const priceOf = (s: Service) => (qtyOn ? lineTotal(s, quantidades[s.id]) : (s.preco ?? 0));
+  const nameOf = (s: Service) => (qtyOn ? lineName(s, quantidades[s.id]) : s.nome);
+  const setQty = (s: Service, n: number) => setQuantidades(prev => ({ ...prev, [s.id]: clampQuantity(s, n) }));
+  const [artFile, setArtFile] = useState<Blob | null>(null);
+  const [artPreview, setArtPreview] = useState<string | null>(null);
+  const [artError, setArtError] = useState("");
+  const artNeeded = artOn && selectedServices.some(s => wantsArtPhoto(s));
+  const pickArt = async (file: File) => {
+    setArtError("");
+    const small = await shrinkPhoto(file);
+    if (small.size > ART_MAX_BYTES) { setArtError("A foto deve ter até 5 MB."); return; }
+    setArtPreview(prev => { if (prev) URL.revokeObjectURL(prev); return URL.createObjectURL(small); });
+    setArtFile(small);
+  };
+  const removeArt = () => {
+    setArtPreview(prev => { if (prev) URL.revokeObjectURL(prev); return null; });
+    setArtFile(null);
+    setArtError("");
+  };
 
   const toggleService = (service: Service) => {
     const adding = !selectedServices.some(s => s.id === service.id);
-    setSelectedServices(prev =>
-      prev.some(s => s.id === service.id)
-        ? prev.filter(s => s.id !== service.id)
-        : [...prev, service]
-    );
+    if (!adding) {
+      setSelectedServices(prev => removeMainService(prev, service.id, services));
+    } else {
+      setSelectedServices(prev => [...prev, service]);
+      if (offeredAddons(service).length > 0) setAddonsFor(service);
+    }
     setError("");
-    // Ao escolher um serviço, desce até o resumo e o botão "Escolher Data & Horário"
-    if (adding) {
+    // A barra de resumo fixa no rodapé mostra o total e o botão de continuar; no modo prévia
+    // (dentro do painel) a barra fica no fim do cartão, então desce até ela como antes.
+    if (adding && previewMode) {
       window.setTimeout(() => serviceFooterRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }), 50);
     }
   };
 
-  const totalPreco = selectedServices.reduce((sum, s) => sum + (s.preco ?? 0), 0);
-  const totalDuracaoMin = selectedServices.reduce((sum, s) => sum + parseDuracaoMin(s.duracaoEstimada), 0);
+  const totalPreco = selectedServices.reduce((sum, s) => sum + priceOf(s), 0);
+  const totalDuracaoMin = selectedServices.reduce((sum, s) => sum + serviceAgendaMinutes(s, parseDuracaoMin), 0);
   const hasPrecoVisivel = selectedServices.some(s => s.preco != null && (s.exibirPreco ?? true));
 
   const corBrand = theme.primaryColor;
@@ -271,7 +406,7 @@ export default function PublicBookingExperience({
 
   const handleNextStep = () => {
     if (step === 0 && !activeProfessionalId) { setError("Por favor, selecione um profissional para prosseguir."); return; }
-    if (step === 1 && selectedServices.length === 0) { setError("Por favor, selecione ao menos um serviço para prosseguir."); return; }
+    if (step === 1 && !hasMainService(selectedServices)) { setError("Por favor, selecione ao menos um serviço para prosseguir."); return; }
     if (step === 2 && (!selectedDate || !selectedSlot)) { setError("Por favor, escolha uma data e horário."); return; }
     setError("");
     setStep(step + 1);
@@ -288,6 +423,18 @@ export default function PublicBookingExperience({
   const [nextSlotsError, setNextSlotsError] = useState(false);
   const selectedServiceIdsKey = selectedServices.map(s => s.id).join(",");
   const currentProfId = activeProfessionalId ?? professional.id;
+
+  // Selo "Mais pedido" (só o id do serviço; nenhum dado de cliente)
+  const [popularId, setPopularId] = useState<string | null>(null);
+  useEffect(() => {
+    if (previewMode || !professional.slugPublico || !currentProfId) return;
+    let cancelled = false;
+    fetch(`/api/p/${encodeURIComponent(professional.slugPublico)}/popular?pid=${encodeURIComponent(currentProfId)}`)
+      .then((r) => (r.ok ? r.json() : { serviceId: null }))
+      .then((d) => { if (!cancelled) setPopularId(typeof d.serviceId === "string" ? d.serviceId : null); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [previewMode, professional.slugPublico, currentProfId]);
 
   useEffect(() => {
     if (previewMode || !slotSuggestionOn || step !== 2 || !selectedServiceIdsKey) return;
@@ -319,12 +466,20 @@ export default function PublicBookingExperience({
 
   useEffect(() => {
     const digits = clientTelefone.replace(/\D/g, "");
-    if (previewMode || digits.length < 10) { setRecognizedName(null); return; }
+    if (previewMode || digits.length < 10) { setRecognizedName(null); setPendingFee(null); return; }
     let cancelled = false;
     const timer = setTimeout(() => {
       fetch(`/api/customer-lookup?professionalId=${encodeURIComponent(currentProfId)}&phone=${digits}`, { cache: "no-store" })
         .then(r => r.ok ? r.json() : { found: false })
-        .then(data => { if (!cancelled) setRecognizedName(data.found && data.display ? String(data.display) : null); })
+        .then(data => {
+          if (cancelled) return;
+          setRecognizedName(data.found && data.display ? String(data.display) : null);
+          const fee = data.taxaPendente && typeof data.taxaPendente.valor === "number"
+            ? { valor: data.taxaPendente.valor, primeiroNome: String(data.taxaPendente.primeiroNome ?? ""), chavePix: String(data.taxaPendente.chavePix ?? "") }
+            : null;
+          setPendingFee(fee);
+          if (fee) setFeeModalOpen(true);
+        })
         .catch(() => { if (!cancelled) setRecognizedName(null); });
     }, 450);
     return () => { cancelled = true; clearTimeout(timer); };
@@ -333,7 +488,7 @@ export default function PublicBookingExperience({
   const handleRequestOtherTimes = () => {
     const message = buildOtherTimesMessage({
       template: professional.slotSuggestion?.requestMessage,
-      servicos: selectedServices.map(s => s.nome).join(", "),
+      servicos: selectedServices.map(nameOf).join(", "),
       desiredDate,
       desiredTime,
     });
@@ -382,6 +537,22 @@ export default function PublicBookingExperience({
     }
 
     try {
+      // Foto da arte (novidade da Natália): envia antes e manda só o id no agendamento
+      let fotoArteId: string | undefined;
+      let fotoArteLink = "";
+      if (artNeeded && artFile && !previewMode) {
+        const fd = new FormData();
+        fd.append("professionalId", activeProfessionalId ?? professional.id);
+        fd.append("foto", artFile, "arte.jpg");
+        const up = await fetch("/api/bookings/art-photo", { method: "POST", body: fd });
+        const upData = await up.json().catch(() => ({}));
+        if (!up.ok || !upData.fileId) {
+          throw new Error((upData.error || "Não foi possível enviar a foto da arte.") + " Você pode remover a foto e tentar de novo.");
+        }
+        fotoArteId = upData.fileId;
+        fotoArteLink = `${window.location.origin}${upData.link}`;
+      }
+
       // Tenta anexar token Bearer se o usuário estiver autenticado.
       // Se getIdToken falhar (token expirado), NÃO fazemos fallback silencioso:
       // enviamos o header com o token inválido e o servidor retornará 401.
@@ -398,13 +569,15 @@ export default function PublicBookingExperience({
         headers,
         body: JSON.stringify({
           professionalId: activeProfessionalId ?? professional.id,
-          servicos: selectedServices.map(s => ({ id: s.id })),
+          servicos: selectedServices.map(s => (qtyOn && isPerUnit(s) ? { id: s.id, quantidade: qtyOf(s) } : { id: s.id })),
+          fotoArteId,
           nome: useRegistered ? undefined : trimmedNome,
           usarCadastro: useRegistered ? true : undefined,
           telefone: formattedClientPhone,
           dataEscolhida: selectedSlot.data,
           horarioEscolhido: selectedSlot.horario,
           observacao: trimmedObservacao,
+          remarcarDe: rescheduleOf?.id,
         }),
       });
       const resText = await response.text();
@@ -431,6 +604,11 @@ export default function PublicBookingExperience({
         return;
       }
 
+      if (response.status === 402 && resData.taxaPendente) {
+        setPendingFee({ valor: Number(resData.taxaPendente.valor) || 0, primeiroNome: pendingFee?.primeiroNome ?? "", chavePix: String(resData.taxaPendente.chavePix ?? pendingFee?.chavePix ?? "") });
+        setFeeModalOpen(true);
+        return;
+      }
       if (!response.ok) throw new Error(resData.error || "Erro ao criar agendamento.");
 
       // O servidor pode substituir o nome pelo já cadastrado para este telefone
@@ -442,15 +620,33 @@ export default function PublicBookingExperience({
       const linhasServicos = selectedServices.map(s => {
         const temPreco = s.preco != null && (s.exibirPreco ?? true);
         return temPreco
-          ? `• ${s.nome} — ${new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(s.preco!)}`
-          : `• ${s.nome}`;
-      }).join("\n");
+          ? `• ${nameOf(s)} — ${new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(priceOf(s))}`
+          : `• ${nameOf(s)}`;
+      }).join("\n") + (fotoArteLink ? `\n\nFoto da arte desejada: ${fotoArteLink}` : "");
 
       const totalLine = hasPrecoVisivel
         ? `\n\nTotal: ${new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(totalPreco)} · Duração estimada: ~${formatDuracao(totalDuracaoMin)}`
         : `\n\nDuração estimada: ~${formatDuracao(totalDuracaoMin)}`;
 
-      const message = `Olá, meu nome é ${trimmedNome}. Gostaria de verificar disponibilidade para ${friendlyDate} às ${selectedSlot.horario}:\n\n${linhasServicos}${totalLine}`;
+      const oldDay = rescheduleOf ? rescheduleOf.data.split("-").reverse().join("/") : "";
+      const message = rescheduleOf
+        ? `Olá, meu nome é ${trimmedNome}. Remarquei meu horário de ${oldDay} às ${rescheduleOf.horario} para ${friendlyDate} às ${selectedSlot.horario}:\n\n${linhasServicos}${totalLine}`
+        : `Olá, meu nome é ${trimmedNome}. Gostaria de verificar disponibilidade para ${friendlyDate} às ${selectedSlot.horario}:\n\n${linhasServicos}${totalLine}`;
+      setWasRescheduled(!!rescheduleOf);
+      if (calendarOn) {
+        const quem = professional.nomeNegocio || professional.nome;
+        const endereco = professional.showPublicAddress ? formatPublicAddress(professional.publicAddress) : "";
+        setCalendarEvent(readCalendarEvent({
+          titulo: `${selectedServices.map(nameOf).join(", ")} – ${quem}`,
+          data: selectedSlot.data,
+          horario: selectedSlot.horario,
+          duracaoMin: totalDuracaoMin,
+          local: endereco,
+          descricao: `Pedido enviado pelo WhatsApp. ${quem} confirma o horário com você.
+Para remarcar ou cancelar: ${window.location.origin}/p/${professional.slugPublico}`,
+        }));
+      }
+      setRescheduleOf(null);
       const redirectUrl = getWhatsAppLink(activeWhatsapp ?? professional.telefoneWhatsapp, message);
       setWhatsappUrl(redirectUrl);
       setStep(4);
@@ -484,6 +680,13 @@ export default function PublicBookingExperience({
     color: "var(--theme-text)",
   };
 
+  // Horários em pílulas (visual "app"): fundo leve na cor da marca
+  const pillStyle: React.CSSProperties = {
+    backgroundColor: hexToRgba(theme.primaryColor, 0.08) ?? "rgba(128,128,128,0.08)",
+    borderColor: hexToRgba(theme.primaryColor, 0.18) ?? "rgba(128,128,128,0.18)",
+    color: theme.primaryColor,
+  };
+
   let cardClass = "";
   switch (theme.cardStyle) {
     case "flat":     cardClass = "bg-[var(--theme-surface)] border-transparent"; break;
@@ -512,8 +715,11 @@ export default function PublicBookingExperience({
 
         {theme.backgroundType === "solid" && (
           <div
-            className="absolute top-0 left-1/2 -translate-x-1/2 w-[500px] h-[300px] rounded-full blur-[120px] pointer-events-none opacity-15"
-            style={{ backgroundColor: corBrand }}
+            aria-hidden="true"
+            className="absolute inset-x-0 top-0 h-[520px] pointer-events-none"
+            style={{
+              background: `radial-gradient(120% 70% at 50% 0%, ${hexToRgba(corBrand, 0.16) ?? "transparent"} 0%, ${hexToRgba(corBrand, 0.05) ?? "transparent"} 45%, transparent 75%)`,
+            }}
           />
         )}
 
@@ -524,6 +730,7 @@ export default function PublicBookingExperience({
             profile={professional}
             theme={theme}
             isPreview={previewMode}
+            coverImageUrl={coverImageUrl}
           />
 
           {!previewMode && step < 4 && professional.slugPublico && (
@@ -533,13 +740,48 @@ export default function PublicBookingExperience({
               primaryTextColor={getBestTextColor(theme.primaryColor)}
               btnRadiusClass={btnRadiusClass}
               cardRadius={theme.cardRadius}
+              onRebook={startRebook}
             />
           )}
 
+          {/* Etapas numeradas (visual "app") */}
+          {step < 4 && appLook && (() => {
+            const labels = [...(hasTeam ? ["Profissional"] : []), "Serviço", "Dia e horário", "Seus dados", "Confirmar"];
+            const current = (hasTeam ? step : step - 1) + (reviewing ? 1 : 0);
+            return (
+              <ol aria-label="Etapas do agendamento" className="flex items-start px-1">
+                {labels.map((label, i) => {
+                  const done = i < current;
+                  const active = i === current;
+                  return (
+                    <li key={label} className="flex-1 flex flex-col items-center relative" aria-current={active ? "step" : undefined}>
+                      {i > 0 && (
+                        <span aria-hidden="true" className="absolute top-[13px] h-[3px] rounded-full" style={{ left: "calc(-50% + 18px)", right: "calc(50% + 18px)", backgroundColor: i <= current ? corBrand : "rgba(128,128,128,0.25)", transition: "background-color .3s" }} />
+                      )}
+                      <span
+                        className={`relative z-10 h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-all ${active ? "rt-pop" : ""}`}
+                        style={done
+                          ? { backgroundColor: corBrand, borderColor: corBrand, color: getBestTextColor(corBrand) }
+                          : active
+                            ? { backgroundColor: "var(--theme-surface)", borderColor: corBrand, color: corBrand, boxShadow: `0 0 0 4px ${hexToRgba(corBrand, 0.15) ?? "transparent"}` }
+                            : { backgroundColor: "var(--theme-surface)", borderColor: "rgba(128,128,128,0.3)", color: "var(--theme-muted-text)" }}
+                      >
+                        {done ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : i + 1}
+                      </span>
+                      <span className="mt-1.5 text-[10px] leading-tight text-center font-semibold" style={{ color: active || done ? "var(--theme-text)" : "var(--theme-muted-text)", opacity: active || done ? 1 : 0.7 }}>
+                        {label}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ol>
+            );
+          })()}
+
           {/* Step indicator */}
-          {step < 4 && (
+          {step < 4 && !appLook && (
             <div
-              className="backdrop-blur-sm rounded-2xl px-3 py-2.5 flex justify-between items-center text-[10px] sm:text-xs font-semibold"
+              className="relative overflow-hidden backdrop-blur-sm rounded-2xl px-3 py-2.5 flex justify-between items-center text-[10px] sm:text-xs font-semibold"
               style={{
                 backgroundColor: "var(--theme-surface)",
                 border: "1px solid rgba(var(--theme-text-rgb, 0,0,0), 0.08)",
@@ -567,11 +809,45 @@ export default function PublicBookingExperience({
                 <span className="sm:hidden">{hasTeam ? "4." : "3."} Dados</span>
                 <span className="hidden sm:inline">{hasTeam ? "4." : "3."} Seus Dados</span>
               </span>
+              {/* Barra de progresso: avança a cada etapa */}
+              <span aria-hidden="true" className="absolute left-0 bottom-0 h-[3px] w-full opacity-15" style={{ backgroundColor: "var(--theme-primary)" }} />
+              <span
+                aria-hidden="true"
+                className="rt-progress absolute left-0 bottom-0 h-[3px] rounded-r-full"
+                style={{ backgroundColor: "var(--theme-primary)", width: `${(((hasTeam ? step : step - 1) + 1) / (hasTeam ? 4 : 3)) * 100}%` }}
+              />
             </div>
           )}
 
           {/* Wizard card */}
-          <div style={cardRadiusStyle} className={`p-6 md:p-8 shadow-2xl relative ${cardClass}`}>
+          <div
+            style={appLook ? { borderRadius: 28, boxShadow: `0 0 0 6px ${hexToRgba(corBrand, 0.28) ?? "transparent"}, 0 24px 50px -20px ${hexToRgba(corBrand, 0.45) ?? "rgba(0,0,0,0.3)"}` } : cardRadiusStyle}
+            className={`p-6 md:p-8 shadow-2xl relative ${cardClass}`}
+          >
+            {appLook && step < 4 && (step > (hasTeam ? 0 : 1) || reviewing) && (
+              <button
+                type="button"
+                onClick={() => (reviewing ? setReviewing(false) : handlePrevStep())}
+                aria-label="Voltar"
+                disabled={submitting}
+                className="-mt-2 -ml-2 mb-2 h-10 w-10 rounded-full flex items-center justify-center transition-all hover:brightness-95 active:scale-95"
+                style={{ color: corBrand, backgroundColor: hexToRgba(corBrand, 0.08) ?? "transparent" }}
+              >
+                <ArrowLeft className="h-5 w-5" />
+              </button>
+            )}
+            {rescheduleOf && step < 4 && (
+              <div className="mb-4 rounded-xl border border-[rgba(128,128,128,0.35)] p-3 text-xs text-[var(--theme-text)]">
+                <p className="font-bold">Remarcando o horário de {formatDateTitle(rescheduleOf.data)} às {rescheduleOf.horario}</p>
+                <p className="mt-1 text-[var(--theme-muted-text)]">Escolha o novo horário. O horário atual só é cancelado quando você concluir.</p>
+                <button type="button" onClick={() => { setRescheduleOf(null); setRebookNotice(""); }} className="mt-2 font-semibold underline" style={{ color: corBrand }}>
+                  Desistir de remarcar
+                </button>
+              </div>
+            )}
+            {rebookNotice && step < 4 && (
+              <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs font-medium text-[var(--theme-text)]">{rebookNotice}</div>
+            )}
             {error && (
               <div className="mb-4 p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm flex gap-3 items-center">
                 <AlertCircle className="h-5 w-5 shrink-0" />
@@ -579,11 +855,14 @@ export default function PublicBookingExperience({
               </div>
             )}
 
+            <div key={step} className={stepDir > 0 ? "rt-step-fwd" : "rt-step-back"}>
             {/* STEP 0 — Escolha do profissional (só aparece quando há equipe) */}
             {step === 0 && hasTeam && (
               <div className="space-y-4">
                 <div>
-                  <h2 className="text-lg font-bold text-[var(--theme-text)] mb-1" style={{ fontFamily: "var(--theme-heading-font)" }}>Escolha o profissional</h2>
+                  {appLook
+                    ? <AppTitle color={corBrand} strong="Escolha" rest="o profissional" />
+                    : <h2 className="text-lg font-bold text-[var(--theme-text)] mb-1" style={{ fontFamily: "var(--theme-heading-font)" }}>Escolha o profissional</h2>}
                   <p className="text-xs text-[var(--theme-muted-text)]">Selecione com quem você gostaria de ser atendido.</p>
                 </div>
 
@@ -592,19 +871,20 @@ export default function PublicBookingExperience({
                   {[
                     { id: professional.id, nome: professional.nome, especialidade: (professional as any).especialidade ?? "", fotoLogoUrl: professional.fotoLogoUrl ?? null },
                     ...teamMembers,
-                  ].map((member) => {
+                  ].map((member, memberIndex) => {
                     const isSelected = activeProfessionalId === member.id;
                     return (
                       <button
                         key={member.id}
                         type="button"
-                        onClick={() => { onSelectMember?.(member.id); setError(""); setSelectedServices([]); setSelectedDate(""); setSelectedSlot(null); }}
+                        onClick={() => { onSelectMember?.(member.id); setError(""); setSelectedServices([]); setSelectedDate(""); setSelectedSlot(null); setRescheduleOf(null); setRebookNotice(""); }}
                         style={{
                           borderRadius: `${theme.cardRadius}px`,
                           borderColor: isSelected ? corBrand : undefined,
                           boxShadow: isSelected ? `0 0 0 1px ${corBrand}` : undefined,
+                          ["--i" as string]: memberIndex,
                         }}
-                        className={`w-full text-left flex items-center gap-4 p-4 transition-all duration-200 ${cardClass} ${!isSelected ? "hover:border-[rgba(255,255,255,0.2)]" : ""}`}
+                        className={`rt-rise w-full text-left flex items-center gap-4 p-4 transition-all duration-200 active:scale-[0.99] ${cardClass} ${!isSelected ? "hover:border-[rgba(255,255,255,0.2)]" : ""}`}
                       >
                         <div
                           style={{ borderRadius: `${Math.max(0, theme.cardRadius - 4)}px` }}
@@ -621,7 +901,7 @@ export default function PublicBookingExperience({
                           {member.especialidade && <p className="text-xs mt-0.5" style={{ color: corBrand }}>{member.especialidade}</p>}
                         </div>
                         {isSelected && (
-                          <div className="shrink-0 h-6 w-6 rounded-full flex items-center justify-center" style={{ backgroundColor: corBrand }}>
+                          <div className="rt-check-in shrink-0 h-6 w-6 rounded-full flex items-center justify-center" style={{ backgroundColor: corBrand }}>
                             <Check className="h-3.5 w-3.5" style={{ color: getBestTextColor(corBrand) }} />
                           </div>
                         )}
@@ -656,32 +936,67 @@ export default function PublicBookingExperience({
             {step === 1 && (
               <div className="space-y-4">
                 <div>
-                  <h2 className="text-lg font-bold text-[var(--theme-text)] mb-1" style={{ fontFamily: "var(--theme-heading-font)" }}>Escolha os serviços desejados</h2>
-                  <p className="text-xs text-[var(--theme-muted-text)]">Você pode selecionar mais de um serviço. Os valores e tempo serão somados automaticamente.</p>
+                  {appLook
+                    ? <AppTitle color={corBrand} strong="Escolha" rest="seu serviço" />
+                    : <h2 className="text-lg font-bold text-[var(--theme-text)] mb-1" style={{ fontFamily: "var(--theme-heading-font)" }}>Escolha os serviços desejados</h2>}
+                  <p className={`${appLook ? "text-sm" : "text-xs"} text-[var(--theme-muted-text)]`}>{appLook ? "Toque em um ou mais serviços. Valor e tempo são somados automaticamente." : "Você pode selecionar mais de um serviço. Os valores e tempo serão somados automaticamente."}</p>
                 </div>
-                {services.length === 0 ? (
+                {mainList.length === 0 ? (
                   <div style={cardRadiusStyle} className="text-center py-10 text-[var(--theme-muted-text)] text-sm border border-dashed border-[rgba(128,128,128,0.2)]">
                     Nenhum serviço disponível no momento.
                   </div>
                 ) : (
                   <div className="space-y-3 pt-2">
-                    {services.map((service) => (
-                      <PublicServiceCard
-                        key={service.id}
-                        service={service}
-                        isSelected={selectedServices.some(s => s.id === service.id)}
-                        onSelect={() => toggleService(service)}
-                        showServiceImages={theme.showServiceImages}
-                        cardStyle={theme.cardStyle}
-                        cardRadius={theme.cardRadius}
-                        primaryColor={theme.primaryColor}
-                      />
-                    ))}
+                    {mainList.map((service, serviceIndex) => {
+                      const isSel = selectedServices.some(s => s.id === service.id);
+                      const offered = isSel ? offeredAddons(service) : [];
+                      const chosenAddons = offered.length > 0 ? selectedAddonsOf(service, selectedServices, services) : [];
+                      return (
+                      <div key={service.id} className="rt-rise" style={{ ["--i" as string]: serviceIndex }}>
+                        <PublicServiceCard
+                          service={service}
+                          isSelected={isSel}
+                          onSelect={() => toggleService(service)}
+                          showServiceImages={theme.showServiceImages}
+                          cardStyle={theme.cardStyle}
+                          cardRadius={theme.cardRadius}
+                          primaryColor={theme.primaryColor}
+                          popular={service.id === popularId}
+                        />
+                        {isSel && qtyOn && isPerUnit(service) && (
+                          <div className="mt-1.5 px-3 py-2 border" style={{ borderRadius: Math.min(theme.cardRadius, 16), borderColor: `${theme.primaryColor}40` }}>
+                            <QuantityStepper value={qtyOf(service)} max={maxQuantity(service)} unitText={unitLabel(service, qtyOf(service))}
+                              onChange={(n) => setQty(service, n)} primaryColor={theme.primaryColor} />
+                          </div>
+                        )}
+                        {isSel && artOn && wantsArtPhoto(service) && selectedServices.find(s => wantsArtPhoto(s))?.id === service.id && (
+                          <ArtPhotoPicker previewUrl={artPreview} onPick={pickArt} onRemove={removeArt}
+                            primaryColor={theme.primaryColor} radius={theme.cardRadius} error={artError} />
+                        )}
+                        {offered.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setAddonsFor(service)}
+                            className="mt-1.5 w-full flex items-center gap-2 px-3 py-2 text-left text-xs border border-dashed transition-all hover:brightness-95"
+                            style={{ borderRadius: Math.min(theme.cardRadius, 16), borderColor: `${theme.primaryColor}55`, backgroundColor: `${theme.primaryColor}0D`, color: "var(--theme-text)" }}
+                          >
+                            <Plus className="h-3.5 w-3.5 shrink-0" style={{ color: theme.primaryColor }} />
+                            <span className="flex-1 min-w-0 truncate">
+                              {chosenAddons.length > 0
+                                ? <>Adicionais: <span className="font-semibold">{chosenAddons.map(nameOf).join(", ")}</span></>
+                                : <span className="text-[var(--theme-muted-text)]">Incluir adicionais</span>}
+                            </span>
+                            <span className="font-semibold shrink-0" style={{ color: theme.primaryColor }}>{chosenAddons.length > 0 ? "Alterar" : "Ver"}</span>
+                          </button>
+                        )}
+                      </div>
+                      );
+                    })}
                   </div>
                 )}
 
-                {/* Barra de totais — aparece quando há ao menos 1 serviço selecionado */}
-                {selectedServices.length > 0 && (
+                {/* Barra de totais — só no modo prévia; na página real o resumo fica fixo no rodapé */}
+                {selectedServices.length > 0 && previewMode && (
                   <div style={{ ...cardRadiusStyle, borderColor: `${theme.primaryColor}30`, backgroundColor: `${theme.primaryColor}08` }} className="border px-4 py-3 flex items-center justify-between gap-3 text-sm">
                     <div className="flex items-center gap-2 text-[var(--theme-muted-text)]">
                       <Check className="h-3.5 w-3.5" style={{ color: theme.primaryColor }} />
@@ -702,7 +1017,7 @@ export default function PublicBookingExperience({
                 )}
 
                 <div ref={serviceFooterRef} className={`pt-2 flex gap-3 scroll-mb-6 ${hasTeam ? "justify-between" : ""}`}>
-                  {hasTeam && (
+                  {hasTeam && !appLook && (
                     <button
                       type="button"
                       onClick={handlePrevStep}
@@ -712,15 +1027,17 @@ export default function PublicBookingExperience({
                       <span>Voltar</span>
                     </button>
                   )}
+                  {(previewMode || selectedServices.length === 0) && (
                   <button
                     onClick={handleNextStep}
                     disabled={selectedServices.length === 0}
                     style={selectedServices.length > 0 ? { backgroundColor: theme.primaryColor, color: getBestTextColor(theme.primaryColor), fontFamily: "var(--theme-body-font)" } : {}}
-                    className={`${hasTeam ? "" : "w-full"} flex-1 py-3.5 px-4 font-semibold text-sm transition-all shadow-lg flex items-center justify-center gap-2 active:scale-[0.98] ${btnRadiusClass} ${selectedServices.length === 0 ? "bg-slate-800 text-slate-500 cursor-not-allowed shadow-none" : "hover:brightness-110"}`}
+                    className={`${hasTeam ? "" : "w-full"} flex-1 py-3.5 px-4 font-semibold text-sm transition-all shadow-lg flex items-center justify-center gap-2 active:scale-[0.98] ${btnRadiusClass} ${selectedServices.length === 0 ? "bg-[rgba(128,128,128,0.16)] text-[var(--theme-muted-text)] cursor-not-allowed shadow-none" : "hover:brightness-110"}`}
                   >
                     <span>Escolher Data & Horário</span>
                     <ChevronRight className="h-4 w-4" />
                   </button>
+                  )}
                 </div>
               </div>
             )}
@@ -729,13 +1046,25 @@ export default function PublicBookingExperience({
             {step === 2 && (
               <div className="space-y-5">
                 <div>
-                  <h2 className="text-lg font-bold text-[var(--theme-text)] mb-1" style={{ fontFamily: "var(--theme-heading-font)" }}>Selecione data e hora</h2>
-                  <p className="text-xs text-[var(--theme-muted-text)]">{slotSuggestionOn ? "Veja os primeiros horários livres de cada dia." : "Veja a disponibilidade de nossa agenda em tempo real."}</p>
+                  {appLook
+                    ? <AppTitle color={corBrand} strong="Quando" rest="você quer vir?" />
+                    : <h2 className="text-lg font-bold text-[var(--theme-text)] mb-1" style={{ fontFamily: "var(--theme-heading-font)" }}>Selecione data e hora</h2>}
+                  <p className={`${appLook ? "text-sm" : "text-xs"} text-[var(--theme-muted-text)]`}>{slotSuggestionOn ? "Veja os primeiros horários livres de cada dia." : "Veja a disponibilidade de nossa agenda em tempo real."}</p>
                 </div>
                 {slotSuggestionOn ? (
                 <>
                 {(loadingNextSlots && !previewMode) ? (
-                  <div style={cardRadiusStyle} className="text-center py-10 text-[var(--theme-muted-text)] text-sm">Buscando horários livres...</div>
+                  <div className="space-y-3 pt-1" role="status" aria-label="Buscando horários livres">
+                    <div className="rt-skeleton h-3 w-40 rounded-full" />
+                    {[0, 1, 2].map((n) => (
+                      <div key={n} style={cardRadiusStyle} className="overflow-hidden border border-[rgba(128,128,128,0.15)]">
+                        <div className="px-3 py-2.5"><div className="rt-skeleton h-3 w-32 rounded-full" /></div>
+                        <div className="grid grid-cols-3 gap-2 p-2">
+                          {[0, 1, 2].map((m) => <div key={m} className={`rt-skeleton h-9 ${btnRadiusClass}`} />)}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 ) : nextSlots.length === 0 ? (
                   <div style={cardRadiusStyle} className="text-center py-10 text-[var(--theme-muted-text)] text-sm border border-dashed border-[rgba(128,128,128,0.2)]">
                     <p>Nenhum horário disponível nos próximos dias.</p>
@@ -744,8 +1073,8 @@ export default function PublicBookingExperience({
                   <div className="space-y-3 pt-1">
                     <label className="block text-xs font-semibold text-[var(--theme-muted-text)] uppercase tracking-wider">Horários livres por dia</label>
                     <div className="space-y-3">
-                      {Object.entries(nextSlots.reduce((acc: Record<string, AvailableSlot[]>, sl) => { (acc[sl.data] ||= []).push(sl); return acc; }, {})).slice(0, visibleDays).map(([dateKey, daySlots]) => (
-                        <div key={dateKey} style={cardRadiusStyle} className="overflow-hidden border border-[rgba(128,128,128,0.15)]">
+                      {Object.entries(nextSlots.reduce((acc: Record<string, AvailableSlot[]>, sl) => { (acc[sl.data] ||= []).push(sl); return acc; }, {})).slice(0, visibleDays).map(([dateKey, daySlots], dayIndex) => (
+                        <div key={dateKey} style={{ ...cardRadiusStyle, ["--i" as string]: dayIndex % DAYS_PER_PAGE }} className="rt-rise overflow-hidden border border-[rgba(128,128,128,0.15)]">
                           <div style={slotDayStripes.dateRow} className="px-3 py-2 text-xs font-bold text-[var(--theme-text)] capitalize">{formatDateTitle(dateKey)}</div>
                           <div style={slotDayStripes.slotsRow} className="grid grid-cols-3 gap-2 p-2">
                             {daySlots.map((slot) => {
@@ -755,8 +1084,8 @@ export default function PublicBookingExperience({
                                   key={slot.id}
                                   type="button"
                                   onClick={() => { setSelectedDate(slot.data); setSelectedSlot(slot); }}
-                                  style={isSelected ? { backgroundColor: theme.primaryColor, borderColor: theme.primaryColor, color: getBestTextColor(theme.primaryColor) } : {}}
-                                  className={`py-2.5 px-1.5 border text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${btnRadiusClass} ${isSelected ? "shadow-md" : "bg-[var(--theme-surface)]/60 border-[rgba(255,255,255,0.08)] text-[var(--theme-text)] hover:border-[rgba(255,255,255,0.2)]"}`}
+                                  style={isSelected ? { backgroundColor: theme.primaryColor, borderColor: theme.primaryColor, color: getBestTextColor(theme.primaryColor) } : appLook ? pillStyle : {}}
+                                  className={`py-2.5 px-1.5 border text-xs font-bold flex items-center justify-center gap-1.5 transition-all active:scale-95 ${appLook ? "rounded-xl" : btnRadiusClass} ${isSelected ? "rt-pop shadow-md" : appLook ? "" : "bg-[var(--theme-surface)]/60 border-[rgba(255,255,255,0.08)] text-[var(--theme-text)] hover:border-[rgba(255,255,255,0.2)]"}`}
                                 >
                                   <Clock className="h-3.5 w-3.5 opacity-60" />
                                   <span>{slot.horario}</span>
@@ -869,17 +1198,17 @@ export default function PublicBookingExperience({
                     {selectedDate && (
                       <div className="space-y-2">
                         <label className="block text-xs font-semibold text-[var(--theme-muted-text)] uppercase tracking-wider mb-1">2. Escolha o horário</label>
-                        <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                        <div key={selectedDate} className="grid grid-cols-3 sm:grid-cols-4 gap-2">
                           {groupedSlots[selectedDate]
                             .filter((slot) => !isTooSoonForPublicBooking(slot.data, slot.horario))
-                            .map((slot) => {
+                            .map((slot, slotIndex) => {
                             const isSelected = selectedSlot?.id === slot.id;
                             return (
                               <button
                                 key={slot.id}
                                 onClick={() => setSelectedSlot(slot)}
-                                style={isSelected ? { backgroundColor: theme.primaryColor, borderColor: theme.primaryColor, color: getBestTextColor(theme.primaryColor) } : {}}
-                                className={`py-2.5 px-1.5 border text-xs font-bold text-center flex items-center justify-center gap-1.5 transition-all ${btnRadiusClass} ${isSelected ? "shadow-md" : "bg-[var(--theme-surface)]/60 border-[rgba(255,255,255,0.08)] text-[var(--theme-text)] hover:border-[rgba(255,255,255,0.2)]"}`}
+                                style={{ ["--i" as string]: slotIndex, ...(isSelected ? { backgroundColor: theme.primaryColor, borderColor: theme.primaryColor, color: getBestTextColor(theme.primaryColor) } : appLook ? pillStyle : {}) }}
+                                className={`rt-rise py-2.5 px-1.5 border text-xs font-bold text-center flex items-center justify-center gap-1.5 transition-all ${appLook ? "rounded-xl" : btnRadiusClass} ${isSelected ? "shadow-md" : appLook ? "" : "bg-[var(--theme-surface)]/60 border-[rgba(255,255,255,0.08)] text-[var(--theme-text)] hover:border-[rgba(255,255,255,0.2)]"}`}
                               >
                                 <Clock className="h-3.5 w-3.5 opacity-60" />
                                 <span>{slot.horario}</span>
@@ -907,7 +1236,7 @@ export default function PublicBookingExperience({
                           value={desiredDate}
                           onChange={(e) => setDesiredDate(e.target.value)}
                           aria-label="Data desejada"
-                          className="block w-full min-w-0 max-w-full box-border appearance-none h-11 px-3 rounded-xl bg-[var(--theme-surface)] border border-[rgba(128,128,128,0.45)] text-sm text-left text-[var(--theme-text)]"
+                          className="block w-full min-w-0 max-w-full box-border appearance-none h-11 px-3 rounded-xl bg-[var(--theme-surface)] border border-[rgba(128,128,128,0.45)] text-base sm:text-sm text-left text-[var(--theme-text)]"
                         />
                       </label>
                       <label className="min-w-0 block">
@@ -916,7 +1245,7 @@ export default function PublicBookingExperience({
                           value={desiredTime}
                           onChange={(e) => setDesiredTime(e.target.value)}
                           aria-label="Horário desejado"
-                          className="block w-full min-w-0 max-w-full box-border appearance-none h-11 px-3 rounded-xl bg-[var(--theme-surface)] border border-[rgba(128,128,128,0.45)] text-sm text-[var(--theme-text)]"
+                          className="block w-full min-w-0 max-w-full box-border appearance-none h-11 px-3 rounded-xl bg-[var(--theme-surface)] border border-[rgba(128,128,128,0.45)] text-base sm:text-sm text-[var(--theme-text)]"
                         >
                           <option value="">Qualquer</option>
                           {DESIRED_HOURS.map(h => <option key={h} value={h}>{h}</option>)}
@@ -934,14 +1263,14 @@ export default function PublicBookingExperience({
                   </div>
                 )}
                 <div className="flex gap-3 pt-4">
-                  <button onClick={handlePrevStep} className={`flex-1 py-3.5 bg-[var(--theme-surface)] hover:opacity-90 text-[var(--theme-text)] border border-[rgba(128,128,128,0.2)] font-semibold text-sm transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 ${btnRadiusClass}`}>
+                  {!appLook && <button onClick={handlePrevStep} className={`flex-1 py-3.5 bg-[var(--theme-surface)] hover:opacity-90 text-[var(--theme-text)] border border-[rgba(128,128,128,0.2)] font-semibold text-sm transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 ${btnRadiusClass}`}>
                     <ChevronLeft className="h-4 w-4" /><span>Voltar</span>
-                  </button>
+                  </button>}
                   <button
                     onClick={handleNextStep}
                     disabled={!selectedDate || !selectedSlot}
                     style={(selectedDate && selectedSlot) ? { backgroundColor: theme.primaryColor, color: getBestTextColor(theme.primaryColor), fontFamily: "var(--theme-body-font)" } : {}}
-                    className={`flex-[2] py-3.5 px-4 font-semibold text-sm transition-all shadow-lg flex items-center justify-center gap-2 active:scale-[0.98] ${btnRadiusClass} ${(!selectedDate || !selectedSlot) ? "bg-slate-800 text-slate-500 cursor-not-allowed shadow-none" : "hover:brightness-110"}`}
+                    className={`flex-[2] py-3.5 px-4 font-semibold text-sm transition-all shadow-lg flex items-center justify-center gap-2 active:scale-[0.98] ${btnRadiusClass} ${(!selectedDate || !selectedSlot) ? "bg-[rgba(128,128,128,0.16)] text-[var(--theme-muted-text)] cursor-not-allowed shadow-none" : "hover:brightness-110"}`}
                   >
                     <span>Preencher Seus Dados</span><ChevronRight className="h-4 w-4" />
                   </button>
@@ -950,12 +1279,90 @@ export default function PublicBookingExperience({
             )}
 
             {/* STEP 3 */}
-            {step === 3 && (
+            {step === 3 && appLook && reviewing && (
+              <div key="review" className="rt-step-fwd space-y-5">
+                <div>
+                  <AppTitle color={corBrand} strong="Confirme" rest="seu agendamento" />
+                  <p className="text-sm text-[var(--theme-muted-text)]">Confira se está tudo certo antes de enviar.</p>
+                </div>
+                <dl className="space-y-4 text-sm text-[var(--theme-text)]">
+                  <div>
+                    <dt className="font-bold">Nome</dt>
+                    <dd className="text-[var(--theme-muted-text)]">{recognizedName ?? normalizeName(clientNome)}</dd>
+                  </div>
+                  <div>
+                    <dt className="font-bold">WhatsApp</dt>
+                    <dd className="text-[var(--theme-muted-text)]">{clientTelefone}</dd>
+                  </div>
+                  <div>
+                    <dt className="font-bold">{selectedServices.length > 1 ? "Serviços" : "Serviço"}</dt>
+                    {selectedServices.map(s => (
+                      <dd key={s.id} className="flex justify-between gap-3 text-[var(--theme-muted-text)]">
+                        <span>{isAddon(s) ? "+ " : ""}{nameOf(s)}</span>
+                        {s.preco != null && (s.exibirPreco ?? true) && <span>{brl(priceOf(s))}</span>}
+                      </dd>
+                    ))}
+                  </div>
+                  {selectedSlot && (
+                    <div>
+                      <dt className="font-bold">Data e hora</dt>
+                      <dd className="text-[var(--theme-muted-text)] capitalize">{formatDateTitle(selectedSlot.data)} às {selectedSlot.horario}</dd>
+                    </div>
+                  )}
+                  <div className="flex justify-between gap-3 pt-3 border-t border-[rgba(128,128,128,0.2)]">
+                    <span className="flex items-center gap-1.5 text-[var(--theme-muted-text)]"><Clock className="h-4 w-4" />~{formatDuracao(totalDuracaoMin)}</span>
+                    {hasPrecoVisivel && <span className="font-bold" style={{ color: corBrand }}>Total: {brl(totalPreco)}</span>}
+                  </div>
+                  {clientObservacao.trim() && (
+                    <div>
+                      <dt className="font-bold">Observações</dt>
+                      <dd className="text-[var(--theme-muted-text)] break-words">{clientObservacao.trim()}</dd>
+                    </div>
+                  )}
+                  {artNeeded && (
+                    <div>
+                      <dt className="font-bold">Foto da arte</dt>
+                      <dd className="text-[var(--theme-muted-text)] mt-1">
+                        {artPreview ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={artPreview} alt="Foto da arte escolhida" className="h-20 w-20 object-cover rounded-xl border border-[rgba(128,128,128,0.25)]" />
+                        ) : "Sem foto. Se quiser, volte e envie a foto da arte desejada."}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+                <div style={{ borderRadius: 16, ...noticeStyle }} className="flex items-start gap-2.5 px-3 py-2.5 text-xs">
+                  <Info className="h-3.5 w-3.5 shrink-0 mt-0.5" style={{ color: corBrand }} />
+                  <span>Este é um <strong>pedido de pré-agendamento</strong>. O profissional confirmará o horário com você pelo WhatsApp.</span>
+                </div>
+                {pendingFee && (
+                  <div style={{ borderRadius: 16 }} className="border border-orange-500/40 bg-orange-500/10 p-3 text-xs text-[var(--theme-text)] space-y-2">
+                    <p className="font-bold">Taxa de não comparecimento pendente: {brl(pendingFee.valor)}</p>
+                    <button type="button" onClick={() => setFeeModalOpen(true)} className="font-semibold underline" style={{ color: corBrand }}>Ver como pagar</button>
+                  </div>
+                )}
+                <form onSubmit={handleBookAppointment}>
+                  <button
+                    type="submit"
+                    disabled={submitting || !!pendingFee}
+                    style={submitting ? {} : { backgroundColor: corBrand, color: getBestTextColor(corBrand), fontFamily: "var(--theme-body-font)" }}
+                    className={`w-full py-3.5 px-4 font-semibold text-sm transition-all active:scale-[0.98] flex items-center justify-center gap-2 ${btnRadiusClass} ${submitting ? "bg-[rgba(128,128,128,0.16)] text-[var(--theme-muted-text)] cursor-not-allowed" : "hover:brightness-110 shadow-lg"}`}
+                  >
+                    {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : <><Check className="h-4 w-4" /><span>{previewMode ? "Confirmar (prévia)" : "Confirmar agendamento"}</span></>}
+                  </button>
+                </form>
+              </div>
+            )}
+
+            {step === 3 && !(appLook && reviewing) && (
               <div className="space-y-4">
                 <div>
-                  <h2 className="text-lg font-bold text-[var(--theme-text)] mb-1" style={{ fontFamily: "var(--theme-heading-font)" }}>Informe seus dados para contato</h2>
-                  <p className="text-xs text-[var(--theme-muted-text)]">Suas informações serão salvas no sistema de pré-agendamento.</p>
+                  {appLook
+                    ? <AppTitle color={corBrand} strong="Seus" rest="dados" />
+                    : <h2 className="text-lg font-bold text-[var(--theme-text)] mb-1" style={{ fontFamily: "var(--theme-heading-font)" }}>Informe seus dados para contato</h2>}
+                  <p className={`${appLook ? "text-sm" : "text-xs"} text-[var(--theme-muted-text)]`}>{appLook ? "Para o profissional confirmar o horário com você pelo WhatsApp." : "Suas informações serão salvas no sistema de pré-agendamento."}</p>
                 </div>
+                {!appLook && (
                 <div style={cardRadiusStyle} className="bg-[var(--theme-surface)]/60 border border-[rgba(255,255,255,0.08)] p-4 text-xs space-y-2 text-[var(--theme-text)]">
                   {selectedSlot && (
                     <p className="flex justify-between items-center pb-2 border-b border-[rgba(255,255,255,0.06)]">
@@ -966,10 +1373,10 @@ export default function PublicBookingExperience({
                   <div className="space-y-1.5 pt-1">
                     {selectedServices.map(s => (
                       <p key={s.id} className="flex justify-between items-center">
-                        <span className="text-[var(--theme-muted-text)] flex items-center gap-1"><Check className="h-3 w-3" />{s.nome}</span>
+                        <span className="text-[var(--theme-muted-text)] flex items-center gap-1">{isAddon(s) ? <Plus className="h-3 w-3" /> : <Check className="h-3 w-3" />}{nameOf(s)}</span>
                         {s.preco != null && (s.exibirPreco ?? true) && (
                           <span className="font-semibold" style={{ color: theme.primaryColor }}>
-                            {new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(s.preco)}
+                            {new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(priceOf(s))}
                           </span>
                         )}
                       </p>
@@ -988,16 +1395,26 @@ export default function PublicBookingExperience({
                     </div>
                   )}
                 </div>
+                )}
+                {!appLook && (
                 <div style={{ ...cardRadiusStyle, ...noticeStyle }} className="flex items-start gap-2.5 px-3 py-2.5 text-xs">
                   <Info className="h-3.5 w-3.5 shrink-0 mt-0.5" style={{ color: theme.primaryColor }} />
                   <span>Este é um <strong>pedido de pré-agendamento</strong>. O profissional confirmará o horário com você pelo WhatsApp.</span>
                 </div>
-                <form onSubmit={handleBookAppointment} className="space-y-4">
+                )}
+                {pendingFee && (
+                  <div style={cardRadiusStyle} className="border border-orange-500/40 bg-orange-500/10 p-3 text-xs text-[var(--theme-text)] space-y-2">
+                    <p className="font-bold">Taxa de não comparecimento pendente: {brl(pendingFee.valor)}</p>
+                    <p className="opacity-80">O novo agendamento fica liberado depois que o profissional confirmar o pagamento.</p>
+                    <button type="button" onClick={() => setFeeModalOpen(true)} className="font-semibold underline" style={{ color: theme.primaryColor }}>Ver como pagar</button>
+                  </div>
+                )}
+                <form onSubmit={appLook ? (e) => { e.preventDefault(); setError(""); setReviewing(true); } : handleBookAppointment} className="space-y-4">
                   <div>
                     <label className="block text-xs font-semibold text-[var(--theme-muted-text)] uppercase tracking-wider mb-2">Telefone com WhatsApp *</label>
                     <div className="relative">
                       <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-[var(--theme-muted-text)]/60"><Phone className="h-4 w-4" /></span>
-                      <input type="text" required maxLength={20} value={clientTelefone} onChange={handlePhoneInputChange} placeholder="Ex: (11) 99999-9999" style={cardRadiusStyle} className="w-full pl-9 pr-4 py-2.5 bg-[var(--theme-surface)] border border-[rgba(255,255,255,0.08)] focus:outline-none focus:border-[var(--theme-primary)] text-[var(--theme-text)] text-sm transition-all" />
+                      <input type="text" required maxLength={20} value={clientTelefone} onChange={handlePhoneInputChange} placeholder="Ex: (11) 99999-9999" style={cardRadiusStyle} className="w-full pl-9 pr-4 py-2.5 bg-[var(--theme-surface)] border border-[rgba(255,255,255,0.08)] focus:outline-none focus:border-[var(--theme-primary)] text-[var(--theme-text)] text-base sm:text-sm transition-all" />
                     </div>
                   </div>
                   {recognizedName ? (
@@ -1010,7 +1427,7 @@ export default function PublicBookingExperience({
                     <label className="block text-xs font-semibold text-[var(--theme-muted-text)] uppercase tracking-wider mb-2">Seu Nome *</label>
                     <div className="relative">
                       <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-[var(--theme-muted-text)]/60"><User className="h-4 w-4" /></span>
-                      <input type="text" required maxLength={80} value={clientNome} onChange={(e) => setClientNome(e.target.value)} placeholder="Insira seu nome completo" style={cardRadiusStyle} className="w-full pl-9 pr-4 py-2.5 bg-[var(--theme-surface)] border border-[rgba(255,255,255,0.08)] focus:outline-none focus:border-[var(--theme-primary)] text-[var(--theme-text)] text-sm transition-all" />
+                      <input type="text" required maxLength={80} value={clientNome} onChange={(e) => setClientNome(e.target.value)} placeholder="Insira seu nome completo" style={cardRadiusStyle} className="w-full pl-9 pr-4 py-2.5 bg-[var(--theme-surface)] border border-[rgba(255,255,255,0.08)] focus:outline-none focus:border-[var(--theme-primary)] text-[var(--theme-text)] text-base sm:text-sm transition-all" />
                     </div>
                   </div>
                   )}
@@ -1018,20 +1435,20 @@ export default function PublicBookingExperience({
                     <label className="block text-xs font-semibold text-[var(--theme-muted-text)] uppercase tracking-wider mb-2">Observações (Opcional)</label>
                     <div className="relative">
                       <span className="absolute top-3 left-3 text-[var(--theme-muted-text)]/60"><FileText className="h-4 w-4" /></span>
-                      <textarea value={clientObservacao} onChange={(e) => setClientObservacao(e.target.value)} maxLength={300} placeholder="Gostaria de detalhar alguma necessidade ou preferência? (Opcional)" rows={2} style={cardRadiusStyle} className="w-full pl-9 pr-4 py-2.5 bg-[var(--theme-surface)] border border-[rgba(255,255,255,0.08)] focus:outline-none focus:border-[var(--theme-primary)] text-[var(--theme-text)] text-sm transition-all resize-none" />
+                      <textarea value={clientObservacao} onChange={(e) => setClientObservacao(e.target.value)} maxLength={300} placeholder="Gostaria de detalhar alguma necessidade ou preferência? (Opcional)" rows={2} style={cardRadiusStyle} className="w-full pl-9 pr-4 py-2.5 bg-[var(--theme-surface)] border border-[rgba(255,255,255,0.08)] focus:outline-none focus:border-[var(--theme-primary)] text-[var(--theme-text)] text-base sm:text-sm transition-all resize-none" />
                     </div>
                   </div>
                   <div className="flex gap-3 pt-4">
-                    <button type="button" onClick={handlePrevStep} disabled={submitting} className={`flex-1 py-3.5 bg-[var(--theme-surface)] hover:opacity-90 text-[var(--theme-text)] border border-[rgba(128,128,128,0.2)] font-semibold text-sm transition-all active:scale-[0.98] ${btnRadiusClass}`}>
+                    {!appLook && <button type="button" onClick={handlePrevStep} disabled={submitting} className={`flex-1 py-3.5 bg-[var(--theme-surface)] hover:opacity-90 text-[var(--theme-text)] border border-[rgba(128,128,128,0.2)] font-semibold text-sm transition-all active:scale-[0.98] ${btnRadiusClass}`}>
                       Voltar
-                    </button>
+                    </button>}
                     <button
                       type="submit"
-                      disabled={submitting}
+                      disabled={submitting || !!pendingFee}
                       style={submitting ? {} : { backgroundColor: theme.primaryColor, color: getBestTextColor(theme.primaryColor), fontFamily: "var(--theme-body-font)" }}
-                      className={`flex-[2] py-3.5 px-4 font-semibold text-sm transition-all active:scale-[0.98] flex items-center justify-center gap-2 ${btnRadiusClass} ${submitting ? "bg-slate-800 text-slate-500 cursor-not-allowed shadow-none" : "hover:brightness-110 shadow-lg"}`}
+                      className={`flex-[2] py-3.5 px-4 font-semibold text-sm transition-all active:scale-[0.98] flex items-center justify-center gap-2 ${btnRadiusClass} ${submitting ? "bg-[rgba(128,128,128,0.16)] text-[var(--theme-muted-text)] cursor-not-allowed shadow-none" : "hover:brightness-110 shadow-lg"}`}
                     >
-                      {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : <><Smartphone className="h-4 w-4" /><span>{previewMode ? "Confirmar (prévia)" : "Enviar pedido de agendamento"}</span></>}
+                      {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : appLook ? <><span>Revisar agendamento</span><ChevronRight className="h-4 w-4" /></> : <><Smartphone className="h-4 w-4" /><span>{previewMode ? "Confirmar (prévia)" : "Enviar pedido de agendamento"}</span></>}
                     </button>
                   </div>
                 </form>
@@ -1040,18 +1457,42 @@ export default function PublicBookingExperience({
 
             {/* STEP 4 */}
             {step === 4 && (
-              <div className="flex flex-col items-center justify-center py-8 text-center space-y-4">
-                <div className="h-16 w-16 bg-amber-500/10 border border-amber-500/20 text-amber-400 rounded-full flex items-center justify-center shadow-lg shadow-amber-500/5">
-                  <MessageCircle className="h-8 w-8" />
+              <div className="relative flex flex-col items-center justify-center py-8 text-center space-y-4">
+                {/* Confete: posições fixas por índice (sem aleatório na renderização) */}
+                <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 -top-6 h-[340px] overflow-hidden">
+                  {CONFETTI.map((c, i) => (
+                    <span
+                      key={i}
+                      className="rt-confetti"
+                      style={{
+                        left: `${c.left}%`,
+                        backgroundColor: c.color ?? corBrand,
+                        animationDelay: `${c.delay}ms`,
+                        ["--dx" as string]: `${c.dx}px`,
+                        ["--rot" as string]: `${c.rot}deg`,
+                        width: c.round ? 8 : 7,
+                        height: c.round ? 8 : 12,
+                        borderRadius: c.round ? 999 : 2,
+                      }}
+                    />
+                  ))}
+                </div>
+                <div className="rt-badge-in h-20 w-20 rounded-full flex items-center justify-center" style={{ backgroundColor: hexToRgba(corBrand, 0.12) ?? "rgba(128,128,128,0.12)" }}>
+                  <svg viewBox="0 0 56 56" className="h-14 w-14" fill="none" aria-hidden="true">
+                    <circle className="rt-draw-circle" cx="28" cy="28" r="25" stroke={corBrand} strokeWidth="3" strokeLinecap="round" transform="rotate(-90 28 28)" />
+                    <path className="rt-draw-check" d="M17 29l7.5 7.5L39.5 21" stroke={corBrand} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
                 </div>
                 <div>
                   <h2 className="text-xl font-bold text-[var(--theme-text)]" style={{ fontFamily: "var(--theme-heading-font)" }}>
-                    {previewMode ? "Prévia: pedido registrado!" : "Pedido registrado!"}
+                    {previewMode ? "Prévia: pedido registrado!" : wasRescheduled ? "Remarcação registrada!" : "Pedido registrado!"}
                   </h2>
                   <p className="text-sm text-[var(--theme-muted-text)] max-w-sm mt-2 leading-relaxed">
                     {previewMode
                       ? "Na página real o cliente enviaria a mensagem pelo WhatsApp para confirmar o horário."
-                      : "Agora envie a mensagem para o profissional pelo WhatsApp. Ele confirmará o horário com você em breve."}
+                      : wasRescheduled
+                        ? "O horário anterior foi cancelado. Envie a mensagem para o profissional pelo WhatsApp: ele confirmará o novo horário com você."
+                        : "Agora envie a mensagem para o profissional pelo WhatsApp. Ele confirmará o horário com você em breve."}
                   </p>
                 </div>
                 {!previewMode && (
@@ -1067,13 +1508,149 @@ export default function PublicBookingExperience({
                     <p className="text-xs text-[var(--theme-muted-text)]">
                       O WhatsApp abrirá com a mensagem já preenchida. Basta enviar.
                     </p>
+                    {calendarOn && calendarEvent && (() => {
+                      const useIcs = typeof navigator !== "undefined" && prefersIcs(navigator.userAgent);
+                      return (
+                        <a
+                          href={useIcs ? icsUrl(calendarEvent) : googleCalendarUrl(calendarEvent)}
+                          target={useIcs ? undefined : "_blank"}
+                          rel="noopener noreferrer"
+                          className={`w-full py-3 px-4 border font-semibold text-sm transition-all flex items-center justify-center gap-2 active:scale-[0.98] ${btnRadiusClass}`}
+                          style={{ borderColor: corBrand, color: "var(--theme-text)" }}
+                        >
+                          <CalendarPlus className="h-5 w-5" style={{ color: corBrand }} /><span>Salvar na agenda do celular</span>
+                        </a>
+                      );
+                    })()}
                   </div>
                 )}
               </div>
             )}
+            </div>
           </div>
+
+          {/* Rodapé discreto */}
+          <footer className="pt-2 pb-4 text-center">
+            <p className="text-[11px] text-[var(--theme-muted-text)] opacity-70">
+              Desenvolvido por <span className="font-semibold">William Teixeira</span>
+            </p>
+          </footer>
         </div>
+
+        {/* Aviso da taxa de não comparecimento */}
+        {feeModalOpen && pendingFee && (
+          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4" role="alertdialog" aria-modal="true" aria-labelledby="fee-title">
+            <button type="button" aria-label="Fechar" onClick={() => setFeeModalOpen(false)} className="absolute inset-0 bg-black/60" />
+            <div style={{ borderRadius: `${theme.cardRadius}px`, backgroundColor: "var(--theme-surface)" }} className="rt-sheet-up relative w-full sm:max-w-md p-6 shadow-2xl space-y-4">
+              <div className="flex items-center gap-3">
+                <div className="h-11 w-11 shrink-0 rounded-full bg-orange-500/15 flex items-center justify-center">
+                  <AlertCircle className="h-6 w-6 text-orange-400" />
+                </div>
+                <h2 id="fee-title" className="text-base font-bold text-[var(--theme-text)]" style={{ fontFamily: "var(--theme-heading-font)" }}>
+                  Taxa de não comparecimento
+                </h2>
+              </div>
+              <p className="text-sm leading-relaxed text-[var(--theme-text)]">{noShowFeeMessage(pendingFee.primeiroNome, pendingFee.valor)}</p>
+              {pendingFee.chavePix && (
+                <div style={{ borderRadius: `${Math.max(8, theme.cardRadius - 4)}px` }} className="border border-[rgba(128,128,128,0.3)] p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-bold uppercase tracking-wider text-[var(--theme-muted-text)]">Chave Pix</span>
+                    <span className="font-bold text-[var(--theme-text)]">{brl(pendingFee.valor)}</span>
+                  </div>
+                  <p className="break-all font-mono text-sm text-[var(--theme-text)] select-all">{pendingFee.chavePix}</p>
+                  <button
+                    type="button"
+                    onClick={() => copyPix(pendingFee.chavePix)}
+                    style={pixCopied ? {} : { backgroundColor: theme.primaryColor, color: getBestTextColor(theme.primaryColor) }}
+                    className={`w-full py-3 px-4 text-sm font-semibold flex items-center justify-center gap-2 active:scale-[0.98] transition-all ${btnRadiusClass} ${pixCopied ? "bg-emerald-600 text-white" : ""}`}
+                  >
+                    {pixCopied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                    {pixCopied ? "Chave copiada!" : "Copiar chave Pix"}
+                  </button>
+                </div>
+              )}
+              <a
+                href={getWhatsAppLink(
+                  activeWhatsapp ?? professional.telefoneWhatsapp,
+                  `Olá! Sou ${pendingFee.primeiroNome || "cliente"}. Segue o comprovante do pagamento da taxa de não comparecimento de ${brl(pendingFee.valor)} para seguir com o novo agendamento.`
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`w-full py-3.5 px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-all ${btnRadiusClass}`}
+              >
+                <Smartphone className="h-5 w-5" /><span>Enviar comprovante pelo WhatsApp</span>
+              </a>
+              <button type="button" onClick={() => setFeeModalOpen(false)} className={`w-full py-3 text-sm font-semibold text-[var(--theme-muted-text)] border border-[rgba(128,128,128,0.25)] ${btnRadiusClass}`}>
+                Fechar
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Resumo fixo no rodapé: sobe ao escolher o primeiro serviço */}
+        {!previewMode && step === 1 && selectedServices.length > 0 && (
+          <>
+            <div aria-hidden="true" className="h-28" />
+            <div className="fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+              <div
+                style={{ ...cardRadiusStyle, backgroundColor: "var(--theme-surface)", borderColor: hexToRgba(theme.primaryColor, 0.35) ?? "rgba(128,128,128,0.35)" }}
+                className="rt-sheet-up mx-auto max-w-xl border shadow-[0_-8px_30px_rgba(0,0,0,0.25)] p-3 space-y-2.5"
+              >
+                <div className="flex items-center justify-between gap-3 px-1 text-sm">
+                  <span className="flex items-center gap-1.5 text-[var(--theme-text)] font-semibold">
+                    <Check className="h-4 w-4" style={{ color: theme.primaryColor }} />
+                    {selectedServices.length} serviço{selectedServices.length > 1 ? "s" : ""}
+                  </span>
+                  <span className="flex items-center gap-3 font-semibold">
+                    <span className="text-[var(--theme-muted-text)] text-xs flex items-center gap-1">
+                      <Clock className="h-3 w-3" />~{formatDuracao(totalDuracaoMin)}
+                    </span>
+                    {hasPrecoVisivel && (
+                      <span style={{ color: theme.primaryColor }}>
+                        {new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(totalPreco)}
+                      </span>
+                    )}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleNextStep}
+                  style={{ backgroundColor: theme.primaryColor, color: getBestTextColor(theme.primaryColor), fontFamily: "var(--theme-body-font)" }}
+                  className={`w-full py-3.5 px-4 font-semibold text-sm shadow-lg flex items-center justify-center gap-2 active:scale-[0.98] hover:brightness-110 transition-all ${btnRadiusClass}`}
+                >
+                  <span>Escolher Data & Horário</span>
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          </>
+        )}
       </div>
+      {addonsFor_ && (
+        <ServiceAddonsModal
+          mainName={addonsFor_.nome}
+          addons={addonsFor(addonsFor_, services)}
+          initialChosen={selectedAddonsOf(addonsFor_, selectedServices, services).map(a => a.id)}
+          primaryColor={theme.primaryColor}
+          cardRadius={theme.cardRadius}
+          quantityOn={qtyOn}
+          initialQuantities={quantidades}
+          onConfirm={(ids, qtys) => {
+            setSelectedServices(prev => applyAddonChoice(prev, addonsFor_, ids, services));
+            if (qtys) setQuantidades(prev => ({ ...prev, ...qtys }));
+            setAddonsFor(null);
+          }}
+        />
+      )}
     </PublicThemeProvider>
+  );
+}
+
+// Título grande das etapas (visual "app"): primeira palavra na cor da marca
+function AppTitle({ color, strong, rest }: { color: string; strong: string; rest: string }) {
+  return (
+    <h2 className="text-2xl font-extrabold leading-tight text-[var(--theme-text)] mb-1.5" style={{ fontFamily: "var(--theme-heading-font)" }}>
+      <span style={{ color }}>{strong}</span> {rest}
+    </h2>
   );
 }

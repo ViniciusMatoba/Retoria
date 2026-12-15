@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { dbAdmin, authAdmin } from "@/lib/firebaseAdmin";
 import { FieldValue, type QueryDocumentSnapshot, type WriteBatch } from "firebase-admin/firestore";
 import { validateCustomerEdit } from "@/lib/customerEdit";
+import { isLinkedPhone, movePrincipal } from "@/lib/phoneLinksServer";
 
 type Params = { params: Promise<{ professionalId: string }> };
 
@@ -55,6 +56,9 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     if (phoneChanged && customersSnap.docs.some((d: QueryDocumentSnapshot) => digits(d.data().telefone) === telefone)) {
       return NextResponse.json({ error: "Já existe um cliente cadastrado com este telefone." }, { status: 409 });
     }
+    if (phoneChanged && (await isLinkedPhone(professionalId, telefone))) {
+      return NextResponse.json({ error: "Este telefone já está vinculado a um cadastro como outro número." }, { status: 409 });
+    }
 
     const writes: ((b: WriteBatch) => void)[] = [];
     const now = FieldValue.serverTimestamp();
@@ -70,6 +74,8 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     leadDocs.forEach((d: QueryDocumentSnapshot) => writes.push((b) => b.update(d.ref, { nome, telefone, updatedAt: now })));
 
     if (phoneChanged) {
+      // Números vinculados passam a apontar para o novo número principal
+      await movePrincipal(professionalId, telefoneAtual, telefone, writes);
       const oldNotesRef = profRef.collection("customerNotes").doc(telefoneAtual);
       const newNotesRef = profRef.collection("customerNotes").doc(telefone);
       const [oldNotes, newNotes] = await Promise.all([oldNotesRef.get(), newNotesRef.get()]);

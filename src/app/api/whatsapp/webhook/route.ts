@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { dbAdmin } from "@/lib/firebaseAdmin";
-import { parseReplyPayload, samePhone } from "@/lib/reminders";
+import { parseReplyPayload, rescheduleReplyText, samePhone } from "@/lib/reminders";
 import { sendText, validSignature } from "@/lib/whatsappCloud";
 
 // Webhook da API oficial do WhatsApp (configurado no app da Meta, campo "messages").
@@ -69,13 +69,13 @@ async function handleReply(msg: WaMessage, origin: string) {
   if (reply.action === "confirmado") {
     text = `Obrigado${nome ? `, ${nome}` : ""}! Sua presença está confirmada para ${quando}. Até lá! 😊`;
   } else {
-    const phone = String(prof.telefoneWhatsapp ?? "").replace(/\D/g, "");
-    const contato = phone.length >= 10
-      ? `fale com ${estabelecimento} pelo WhatsApp: https://wa.me/${phone.startsWith("55") ? phone : `55${phone}`}`
-      : prof.slugPublico
-        ? `escolha um novo horário em ${origin}/p/${prof.slugPublico}`
-        : `entre em contato com ${estabelecimento}`;
-    text = `Tudo bem${nome ? `, ${nome}` : ""}! Avisamos ${estabelecimento} que você precisa remarcar o horário de ${quando}. Para combinar um novo horário, ${contato}.`;
+    text = rescheduleReplyText({
+      nome,
+      estabelecimento,
+      quando,
+      pageUrl: prof.slugPublico ? `${origin}/p/${prof.slugPublico}` : undefined,
+      whatsapp: String(prof.telefoneWhatsapp ?? ""),
+    });
   }
   const sent = await sendText(msg.from, text);
   if (!sent.ok) console.error("[whatsapp:webhook] resposta não enviada", sent.error);

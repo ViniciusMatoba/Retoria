@@ -5,6 +5,7 @@ import { dbAdmin } from "@/lib/firebaseAdmin";
 import { addDaysSaoPaulo, getSaoPauloToday } from "@/lib/timezone";
 import { decideReminder, readReminderSettings, templateParams, type ReminderLead } from "@/lib/reminders";
 import { sendReminderTemplate, whatsappConfigured } from "@/lib/whatsappCloud";
+import { hasFeature } from "@/lib/accountFeatures";
 
 // Chamada pelo agendador (GitHub Actions, às 07:00 e 12:00 de Brasília) com "Authorization: Bearer <CRON_SECRET>".
 // 12:00: lembrete de quem é atendido amanhã. 07:00: de quem é atendido hoje e não recebeu na véspera.
@@ -38,6 +39,8 @@ export async function GET(req: NextRequest) {
     const profs = await dbAdmin.collection("professionals").where("lembretesAuto.ativo", "==", true).get();
     for (const prof of profs.docs as QueryDocumentSnapshot[]) {
       if (Date.now() - started > TIME_BUDGET_MS || stats.enviados + stats.falhas >= MAX_SENDS_PER_RUN) break;
+      // Só contas com a novidade ligada (lib/accountFeatures)
+      if (!hasFeature(prof.id, "lembretesAutomaticos")) continue;
       const p = prof.data();
       if (BLOCKED_STATUS.includes(p.professionalStatus)) continue;
       const settings = readReminderSettings(p.lembretesAuto);
