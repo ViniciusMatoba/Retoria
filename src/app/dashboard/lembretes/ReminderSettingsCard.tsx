@@ -5,6 +5,7 @@ import { collection, getDocs } from "firebase/firestore";
 import type { User } from "firebase/auth";
 import { Bot, ChevronDown, Clock, Loader2, Send } from "lucide-react";
 import { db } from "@/lib/firebase";
+import { maskPhone } from "@/lib/whatsapp";
 import { DEFAULT_REMINDER_SETTINGS, REMINDER_TIMES, type ReminderSettings } from "@/lib/reminders";
 
 // Texto do modelo aprovado na Meta (docs/WHATSAPP_LEMBRETES.md). Só para pré-visualização.
@@ -22,6 +23,7 @@ export default function ReminderSettingsCard({ user, businessName }: { user: Use
   const [showServices, setShowServices] = useState(false);
   const [busy, setBusy] = useState<"" | "save" | "test">("");
   const [msg, setMsg] = useState<{ tone: "ok" | "erro"; text: string } | null>(null);
+  const [testPhone, setTestPhone] = useState("");
 
   const api = useCallback(async (init?: RequestInit) => {
     const token = await user.getIdToken();
@@ -78,8 +80,8 @@ export default function ReminderSettingsCard({ user, businessName }: { user: Use
   const sendTest = async () => {
     setBusy("test");
     try {
-      await api({ method: "POST" });
-      setMsg({ tone: "ok", text: "Teste enviado para o seu WhatsApp cadastrado no perfil." });
+      await api({ method: "POST", body: JSON.stringify({ telefone: testPhone }) });
+      setMsg({ tone: "ok", text: `Teste enviado para ${testPhone}. Os botões do teste não alteram nenhum agendamento.` });
     } catch (e) {
       setMsg({ tone: "erro", text: (e as Error).message });
     } finally {
@@ -169,15 +171,30 @@ export default function ReminderSettingsCard({ user, businessName }: { user: Use
             <div className={`rounded-xl border p-3 text-sm ${msg.tone === "ok" ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-red-500/30 bg-red-500/10 text-red-300"}`}>{msg.text}</div>
           )}
 
+          {configured && (
+            <label className="block space-y-1.5">
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">Celular para receber o teste</span>
+              <input
+                type="tel"
+                inputMode="numeric"
+                value={testPhone}
+                onChange={(e) => { setTestPhone(maskPhone(e.target.value)); setMsg(null); }}
+                placeholder="(11) 99999-9999"
+                className="w-full rounded-xl border border-slate-700 bg-slate-950/60 px-3 py-2 text-sm text-slate-200 placeholder:text-slate-600 focus:border-indigo-500 focus:outline-none"
+              />
+              <span className="block text-xs text-slate-500">Use um celular diferente do WhatsApp do negócio, que é o número que envia os lembretes.</span>
+            </label>
+          )}
+
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={save} disabled={!dirty || busy !== ""} className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50">
               {busy === "save" && <Loader2 className="h-4 w-4 animate-spin" />}
               Salvar
             </button>
             {configured && (
-              <button type="button" onClick={sendTest} disabled={busy !== ""} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-300 hover:bg-slate-800 disabled:opacity-50">
+              <button type="button" onClick={sendTest} disabled={busy !== "" || testPhone.replace(/\D/g, "").length < 10} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-300 hover:bg-slate-800 disabled:opacity-50">
                 {busy === "test" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                Enviar teste para mim
+                Enviar teste
               </button>
             )}
           </div>

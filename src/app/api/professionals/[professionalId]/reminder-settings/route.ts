@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { dbAdmin } from "@/lib/firebaseAdmin";
 import { readJson, requireOwner, serverError } from "@/lib/apiOwner";
-import { readReminderSettings, templateParams, validateReminderSettings } from "@/lib/reminders";
+import { readReminderSettings, readTestPhone, templateParams, validateReminderSettings } from "@/lib/reminders";
 import { sendReminderTemplate, whatsappConfigured } from "@/lib/whatsappCloud";
 import { addDaysSaoPaulo, getSaoPauloToday } from "@/lib/timezone";
 import { hasFeature } from "@/lib/accountFeatures";
@@ -58,12 +58,13 @@ export async function POST(req: NextRequest, { params }: Params) {
   if (!whatsappConfigured()) return NextResponse.json({ error: "O WhatsApp ainda não foi conectado ao Retoria." }, { status: 400 });
   const prev = lastTest.get(professionalId) ?? 0;
   if (Date.now() - prev < 60_000) return NextResponse.json({ error: "Aguarde 1 minuto para enviar outro teste." }, { status: 429 });
+  const body = await readJson(req);
   try {
     const p = (await dbAdmin.collection("professionals").doc(professionalId).get()).data() ?? {};
-    const phone = String(p.telefoneWhatsapp ?? "");
-    if (phone.replace(/\D/g, "").length < 10) {
-      return NextResponse.json({ error: "Cadastre seu WhatsApp em Editar Perfil para receber o teste." }, { status: 400 });
-    }
+    // O número do perfil é o que envia (coexistência); o teste vai para o celular digitado na tela
+    const target = readTestPhone(body, String(p.telefoneWhatsapp ?? ""));
+    if (!target.ok) return NextResponse.json({ error: target.error }, { status: 400 });
+    const phone = target.phone;
     lastTest.set(professionalId, Date.now());
     const result = await sendReminderTemplate({
       to: phone,

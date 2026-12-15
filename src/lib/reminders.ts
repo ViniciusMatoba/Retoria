@@ -166,3 +166,13 @@ export const rescheduleReplyText = (p: { nome: string; estabelecimento: string; 
   if (phone.length >= 10) return `${ola} Para combinar um novo horário, fale com ${p.estabelecimento} pelo WhatsApp: https://wa.me/${phone.startsWith("55") ? phone : `55${phone}`}`;
   return `${ola} Para combinar um novo horário, entre em contato com ${p.estabelecimento}.`;
 };
+
+// Número que recebe o "Enviar teste": digitado na tela. Com a coexistência (mesmo número no app e na API),
+// o WhatsApp do perfil é o próprio remetente, e a Meta não entrega mensagem de um número para ele mesmo.
+export const readTestPhone = (body: unknown, senderPhone: string): { ok: true; phone: string } | { ok: false; error: string } => {
+  const raw = (body ?? {}) as { telefone?: unknown };
+  const digits = typeof raw.telefone === "string" ? raw.telefone.replace(/\D/g, "") : "";
+  if (digits.length < 10 || digits.length > 13) return { ok: false, error: "Digite o celular com DDD que vai receber o teste." };
+  if (samePhone(digits, senderPhone)) return { ok: false, error: "Esse é o número que envia os lembretes. Use outro celular para receber o teste." };
+  return { ok: true, phone: digits };
+};

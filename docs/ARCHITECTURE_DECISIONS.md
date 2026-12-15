@@ -31,6 +31,7 @@ Este documento registra as principais decisões de design de software e escolhas
   * Custo por mensagem cobrado pela Meta na conta do Retoria; texto fixo (mudança exige novo modelo aprovado).
   * Respostas digitadas pela cliente chegam ao número do Retoria, não ao do profissional; os botões são tratados automaticamente.
   * Números próprios por profissional ficam como evolução futura.
+* **Atualização 15/12/2026**: na prática, a conexão foi feita com o **número da própria Michele pela coexistência** (WhatsApp Business no celular + API no mesmo número), e os lembretes ficam ligados só na conta dela (`lembretesAutomaticos`, ADR 5). Respostas digitadas chegam ao WhatsApp dela. As variáveis `WHATSAPP_*` são únicas no servidor: ligar lembretes em outra conta exigiria número por profissional (não implementado).
 ## ADR 5: Novidades ligadas por conta (Michele × Natália)
 * **Contexto**: Michele e Natália usam o mesmo sistema e o mesmo site. Toda mudança publicada aparecia nas duas. Em 25/11/2026 o usuário determinou: nada feito para uma conta entra na outra sem a autorização dele, e vice-versa.
 * **Decisão**: Um sistema só, com chave por conta em `src/lib/accountFeatures.ts` (lista de contas por novidade, pelo uid do dono). Toda novidade de aparência ou de funcionamento nova nasce ligada só na conta que pediu. Correções de erro e de segurança (sem mudar aparência ou uso) valem para todas.

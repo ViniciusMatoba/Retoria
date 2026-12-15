@@ -576,3 +576,10 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Meta**: app criado, número cadastrado e modelo `lembrete_agendamento` enviado para análise pelo usuário (2026-12-14). Falta: aprovação do modelo, token, variáveis no Vercel, secrets no GitHub, webhook e teste.
 * **Testes**: todos os `test:*` aprovados (`test:reminders` 32/32, `test:account-features` 12/12). `test:rules` não executado (regras inalteradas). **TypeScript**: sem erros. **Lint**: `lembretes/page.tsx` 2/2, igual à `main`; arquivos dos lembretes sem problemas. **Build**: Aprovado. **Governança**: OK.
 * **Não verificado**: envio real, webhook e resposta com link (dependem das variáveis no Vercel, da publicação e do modelo aprovado).
+
+## Verificação 2026-12-15 (lembretes: coexistência e número do teste)
+
+* **Contexto**: o usuário conectou o número da própria Michele à API pela coexistência (WhatsApp Business no celular continua funcionando). Modelo `lembrete_agendamento` recriado na conta certa, em análise.
+* **Alteração**: "Enviar teste" passa a pedir o celular que recebe o teste (`readTestPhone`): o número do perfil agora é o remetente e a Meta não entrega mensagem de um número para ele mesmo. Recusa o próprio número do negócio. Guia `WHATSAPP_LEMBRETES.md` e ADR 4 atualizados com a coexistência.
+* **Testes**: todos os `test:*` aprovados (`test:reminders` 35/35); `test:rules` não executado (regras inalteradas). **TypeScript**: sem erros. **Lint**: arquivos alterados sem problemas. **Build**: Aprovado. **Governança**: OK.
+* **Não verificado**: envio real (aguarda modelo aprovado, variáveis no Vercel, secrets no GitHub e publicação).

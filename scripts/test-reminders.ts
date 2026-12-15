@@ -3,6 +3,7 @@ import {
   decideReminder,
   parseReplyPayload,
   readReminderSettings,
+  readTestPhone,
   rescheduleReplyText,
   samePhone,
   templateParams,
@@ -85,6 +86,12 @@ function main() {
   assert("resposta forjada é recusada", parseReplyPayload("c|a/b|c") === null && parseReplyPayload("x|a|b") === null && parseReplyPayload(5) === null);
   assert("telefone igual com e sem 55 e nono dígito", samePhone("5511987654321", "(11) 98765-4321") && samePhone("551187654321", "11987654321"));
   assert("telefones diferentes", !samePhone("5511987654321", "11987654322") && !samePhone("", ""));
+
+  // Número do teste (coexistência: o número do negócio é o remetente)
+  const tp = readTestPhone({ telefone: "(11) 98888-7777" }, "11999990000");
+  assert("teste: aceita outro celular", tp.ok && tp.phone === "11988887777");
+  assert("teste: recusa o próprio número que envia", !readTestPhone({ telefone: "5511999990000" }, "(11) 99999-0000").ok);
+  assert("teste: recusa vazio ou curto", !readTestPhone({}, "11999990000").ok && !readTestPhone({ telefone: "1199" }, "").ok && !readTestPhone(null, "").ok);
 
   // Resposta ao "Preciso remarcar"
   const base = { nome: "Maria", estabelecimento: "Michele Moraes Sobrancelhas", quando: "18/12/2026 às 14:00" };

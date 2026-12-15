@@ -84,10 +84,18 @@ Para testar na hora: **Actions → Lembretes WhatsApp → Run workflow**. O GitH
 
 ### 8. Conferir
 1. No painel, **Lembretes → Envio automático**: o aviso "ainda não foi conectado" deve sumir.
-2. Toque em **Enviar teste para mim**: chega o lembrete no WhatsApp cadastrado em Editar Perfil.
+2. Em **Celular para receber o teste**, digite um celular diferente do WhatsApp do negócio e toque em **Enviar teste**. Os botões do teste não alteram agendamentos.
 3. Ligue o envio e salve. Com um agendamento de teste confirmado para amanhã, depois das 12:00 (ou rodando o agendador em Actions → Run workflow) o lembrete aparece como enviado na lista; toque nos botões pelo celular da cliente e confira a confirmação na tela.
 
 ## Limites conhecidos
 - O texto automático é o modelo aprovado; mudar o texto exige um novo modelo na Meta e ajuste no código.
 - Mensagens de texto livre (a resposta depois do botão) só são aceitas pela Meta até 24 h depois da mensagem da cliente.
-- Respostas digitadas pela cliente (fora dos botões) chegam ao número do Retoria, não ao do profissional.
+- Respostas digitadas pela cliente (fora dos botões) chegam ao número que enviou o lembrete.
+
+## Coexistência (conta da Michele, 15/12/2026)
+O número da Michele foi conectado pela **coexistência**: o mesmo número fica no WhatsApp Business do celular e na API. Consequências:
+- A cliente recebe o lembrete do número que já conhece; lembretes e respostas automáticas aparecem na conversa no celular dela; respostas digitadas chegam no app dela.
+- O WhatsApp Business precisa ser aberto no celular **pelo menos a cada 14 dias**, senão a Meta pode desligar a conexão com a API (os lembretes param).
+- Desinstalar o app ou trocar de aparelho derruba a conexão; refazer pela Meta.
+- Aparelhos conectados (WhatsApp Web/computador) são desconectados ao ligar a coexistência e podem ser conectados de novo.
+- O "Enviar teste" não pode ir para o próprio número do negócio (a Meta não entrega mensagem de um número para ele mesmo): por isso o campo do celular do teste.
