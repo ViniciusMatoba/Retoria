@@ -26,6 +26,7 @@ import ServiceAddonsModal from "./ServiceAddonsModal";
 import { ArtPhotoPicker, QuantityStepper, shrinkPhoto } from "./ServiceExtrasControls";
 import { clampQuantity, isPerUnit, lineName, lineTotal, maxQuantity, unitLabel, wantsArtPhoto, ART_MAX_BYTES } from "@/lib/serviceExtras";
 import { hasFeature } from "@/lib/accountFeatures";
+import { checkBrazilPhone } from "@/lib/phoneCheck";
 import { serviceAgendaMinutes, addonsFor, applyAddonChoice, hasMainService, isAddon, mainServices, removeMainService, selectedAddonsOf } from "@/lib/serviceAddons";
 import PublicProfessionalHeader from "./PublicProfessionalHeader";
 import AppointmentLookup, { type RebookRequest } from "./AppointmentLookup";
@@ -268,6 +269,13 @@ export default function PublicBookingExperience({
   const mainList = addonsOn ? mainServices(services) : services;
   // Visual "app": novidade ligada só nas contas autorizadas (lib/accountFeatures)
   const appLook = hasFeature(professional.id, "visualApp");
+  // Conferência do WhatsApp digitado (novidade da Michele): DDD, 9 do celular e número inventado
+  const phoneCheckOn = hasFeature(professional.id, "validarTelefone");
+  const phoneError = (raw: string) => {
+    if (!phoneCheckOn) return "";
+    const check = checkBrazilPhone(raw);
+    return check.ok ? "" : check.error;
+  };
   // Foto na capa: desligada por enquanto a pedido do usuário (26/11/2026); a capa volta ao degradê.
   // O cabeçalho continua aceitando `coverImageUrl` para quando houver uma foto escolhida para a capa.
   const coverImageUrl: string | null = null;
@@ -521,6 +529,12 @@ export default function PublicBookingExperience({
     const formattedClientPhone = clientTelefone.replace(/\D/g, "");
     if (formattedClientPhone.length < 10 || formattedClientPhone.length > 20) {
       setError("O telefone com WhatsApp deve ter entre 10 e 20 dígitos (incluindo o DDD).");
+      setSubmitting(false);
+      return;
+    }
+    const badPhone = phoneError(formattedClientPhone);
+    if (badPhone) {
+      setError(badPhone);
       setSubmitting(false);
       return;
     }
@@ -1409,7 +1423,7 @@ Para remarcar ou cancelar: ${window.location.origin}/p/${professional.slugPublic
                     <button type="button" onClick={() => setFeeModalOpen(true)} className="font-semibold underline" style={{ color: theme.primaryColor }}>Ver como pagar</button>
                   </div>
                 )}
-                <form onSubmit={appLook ? (e) => { e.preventDefault(); setError(""); setReviewing(true); } : handleBookAppointment} className="space-y-4">
+                <form onSubmit={appLook ? (e) => { e.preventDefault(); const bad = phoneError(clientTelefone); setError(bad); if (!bad) setReviewing(true); } : handleBookAppointment} className="space-y-4">
                   <div>
                     <label className="block text-xs font-semibold text-[var(--theme-muted-text)] uppercase tracking-wider mb-2">Telefone com WhatsApp *</label>
                     <div className="relative">

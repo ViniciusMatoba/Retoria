@@ -15,6 +15,7 @@ import { isFullName, normalizeName, maskName, FULL_NAME_ERROR } from "@/lib/name
 import { serviceAgendaMinutes } from "@/lib/serviceAddons";
 import { hasFeature } from "@/lib/accountFeatures";
 import { resolvePhone } from "@/lib/phoneLinksServer";
+import { checkBrazilPhone } from "@/lib/phoneCheck";
 import { artPublicPath, artStoragePath, clampQuantity, isValidArtFileId, lineName, lineTotal, wantsArtPhoto } from "@/lib/serviceExtras";
 import { parseServiceDurationMinutes, overlapsActiveLead, overlapsBusy, type LeadLike } from "@/lib/availability";
 import { getBusyIntervals } from "@/lib/googleCalendar";
@@ -138,6 +139,11 @@ export async function POST(req: NextRequest) {
     const typedPhone = telefone.replace(/\D/g, "");
     if (typedPhone.length < 10 || typedPhone.length > 20) {
       return NextResponse.json({ error: "O telefone deve ter entre 10 e 20 dígitos." }, { status: 400 });
+    }
+    // Conferência do WhatsApp (novidade da Michele): recusa DDD inexistente e número inventado
+    if (hasFeature(professionalId, "validarTelefone")) {
+      const check = checkBrazilPhone(typedPhone);
+      if (!check.ok) return NextResponse.json({ error: check.error }, { status: 400 });
     }
     // Outro número da mesma cliente (Clientes → outros números): o agendamento fica no número principal
     const formattedPhone = await resolvePhone(professionalId, typedPhone);

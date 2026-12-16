@@ -3,7 +3,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { collection, doc, getDocs, setDoc } from "firebase/firestore";
 import Link from "next/link";
-import { BookUser, ChevronDown, ChevronRight, ChevronUp, Link2, MessageCircle, Pencil, Search, Trophy, X } from "lucide-react";
+import { BookUser, ChevronDown, ChevronRight, ChevronUp, Link2, MessageCircle, Pencil, Search, Trash2, Trophy, X } from "lucide-react";
+import { useAppModal } from "@/components/ModalProvider";
 import { hasFeature } from "@/lib/accountFeatures";
 import { agendaLeadHref } from "@/lib/agendaLink";
 import { db } from "@/lib/firebase";
@@ -68,6 +69,9 @@ export default function ClientesPage() {
   const linksOn = hasFeature(user?.uid, "telefonesVinculados");
   // Tocar no histórico abre o agendamento na Agenda (novidade da Michele)
   const openLeadOn = hasFeature(user?.uid, "abrirAgendamentoClientes");
+  // Excluir cliente: apaga cadastro e agendamentos (novidade da Michele)
+  const deleteOn = hasFeature(user?.uid, "excluirCliente");
+  const { showConfirmationModal } = useAppModal();
   const [segment, setSegment] = useState<Segment>("todos");
   const [sortBy, setSortBy] = useState<SortBy>("recentes");
 
@@ -151,6 +155,40 @@ export default function ClientesPage() {
     );
     return map;
   }, [leads]);
+
+  const confirmDelete = (c: CustomerRow) => {
+    if (!user) return;
+    const history = leadsByPhone.get(c.telefone) ?? [];
+    const today = getSaoPauloToday();
+    const futuros = history.filter((l) => l.dataEscolhida >= today && ["Novo", "Em contato", "Agendado"].includes(l.status)).length;
+    const qtd = history.length === 0 ? "Ela não tem agendamentos."
+      : `${history.length === 1 ? "O agendamento dela também é apagado" : `Os ${history.length} agendamentos dela também são apagados`} (agenda, histórico e faturamento)${futuros > 0 ? `, e ${futuros === 1 ? "o horário futuro volta" : `os ${futuros} horários futuros voltam`} a ficar livre${futuros === 1 ? "" : "s"}` : ""}.`;
+    showConfirmationModal({
+      title: "Excluir cliente",
+      description: `Excluir ${c.nome || "esta cliente"} (${formatPhoneFriendly(c.telefone)})? ${qtd} As notas da cliente também são apagadas. Não dá para desfazer.`,
+      confirmLabel: "Excluir",
+      cancelLabel: "Voltar",
+      variant: "danger",
+      onConfirm: async () => {
+        setError("");
+        try {
+          const token = await user.getIdToken();
+          const res = await fetch(`/api/professionals/${user.uid}/customers`, {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ telefone: c.telefone }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || "Não foi possível excluir a cliente.");
+          setOpenId(null);
+          setLoading(true);
+          setReloadKey((k) => k + 1);
+        } catch (e) {
+          setError((e as Error).message);
+        }
+      },
+    });
+  };
 
   // Ranking: só atendimentos concluídos (status Atendido) dentro do período escolhido
   const ranking = useMemo(() => {
@@ -440,6 +478,15 @@ export default function ClientesPage() {
                     >
                       <Pencil className="h-4 w-4" /> Editar cadastro
                     </button>
+                    {deleteOn && (
+                      <button
+                        type="button"
+                        onClick={() => confirmDelete(c)}
+                        className="ml-2 inline-flex items-center gap-1.5 rounded-xl border border-red-500/40 hover:bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-400"
+                      >
+                        <Trash2 className="h-4 w-4" /> Excluir cliente
+                      </button>
+                    )}
                     <NotasEditor
                       profId={user!.uid}
                       phone={c.telefone}
