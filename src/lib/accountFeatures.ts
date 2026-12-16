@@ -14,6 +14,8 @@ export type AccountFeature =
   | "telefonesVinculados" // outros números da mesma cliente num cadastro só (Michele, 02/12/2026)
   | "ocultarCanceladosAgenda" // agendamentos cancelados não aparecem na agenda (Michele, 03/12/2026)
   | "salvarNaAgenda" // botão "Salvar na agenda do celular" depois de agendar (Michele, 08/12/2026)
+  | "excluirCliente" // botão "Excluir cliente" em Clientes: apaga cadastro e agendamentos (Michele, 16/12/2026)
+  | "validarTelefone" // página pública confere o WhatsApp digitado (DDD, 9, número inventado) (Michele, 16/12/2026)
   | "atenderTodos" // na agenda do dia, botão que marca todos como Atendido de uma vez (Michele, 14/12/2026)
   | "abrirAgendamentoClientes"; // em Clientes, tocar no histórico abre o agendamento na Agenda (Michele, 09/12/2026)
 
@@ -32,6 +34,8 @@ const ENABLED: Record<AccountFeature, string[]> = {
   salvarNaAgenda: [ACCOUNTS.michele],
   abrirAgendamentoClientes: [ACCOUNTS.michele],
   atenderTodos: [ACCOUNTS.michele],
+  excluirCliente: [ACCOUNTS.michele],
+  validarTelefone: [ACCOUNTS.michele],
 };
 
 export const hasFeature = (ownerId: string | null | undefined, feature: AccountFeature): boolean =>

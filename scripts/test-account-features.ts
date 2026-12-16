@@ -16,6 +16,7 @@ assert("serviços adicionais desligados na Michele", !hasFeature(ACCOUNTS.michel
 assert("salvar na agenda só na Michele", hasFeature(ACCOUNTS.michele, "salvarNaAgenda") && !hasFeature(ACCOUNTS.natalia, "salvarNaAgenda"));
 assert("abrir agendamento pelos clientes só na Michele", hasFeature(ACCOUNTS.michele, "abrirAgendamentoClientes") && !hasFeature(ACCOUNTS.natalia, "abrirAgendamentoClientes"));
 assert("atender todos só na Michele", hasFeature(ACCOUNTS.michele, "atenderTodos") && !hasFeature(ACCOUNTS.natalia, "atenderTodos"));
+assert("excluir cliente e conferir WhatsApp só na Michele", hasFeature(ACCOUNTS.michele, "excluirCliente") && hasFeature(ACCOUNTS.michele, "validarTelefone") && !hasFeature(ACCOUNTS.natalia, "excluirCliente") && !hasFeature(ACCOUNTS.natalia, "validarTelefone"));
 assert("sem conta: desligado", !hasFeature(undefined, "servicosAdicionais") && !hasFeature("", "servicosAdicionais"));
 console.log(`\n=== RESULTADO: ${passed} passaram, ${failed} falharam ===`);
 if (failed > 0) process.exit(1);
