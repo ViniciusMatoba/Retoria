@@ -3,6 +3,9 @@ import { dbAdmin, authAdmin } from "@/lib/firebaseAdmin";
 import { FieldValue, type QueryDocumentSnapshot, type WriteBatch } from "firebase-admin/firestore";
 import { validateCustomerEdit } from "@/lib/customerEdit";
 import { isLinkedPhone, movePrincipal } from "@/lib/phoneLinksServer";
+import { requireOwner, readJson } from "@/lib/apiOwner";
+import { hasFeature } from "@/lib/accountFeatures";
+import { deleteCustomer } from "@/lib/customerDeleteServer";
 
 type Params = { params: Promise<{ professionalId: string }> };
 
@@ -96,5 +99,27 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   } catch (err) {
     console.error("[customer-edit]", (err as { code?: string; message?: string }).code ?? (err as Error).message);
     return NextResponse.json({ error: "Erro interno ao salvar o cadastro." }, { status: 500 });
+  }
+}
+
+// Excluir cliente: apaga o cadastro e todos os agendamentos do telefone (novidade da Michele).
+export async function DELETE(req: NextRequest, { params }: Params) {
+  const { professionalId } = await params;
+  const denied = await requireOwner(req, professionalId);
+  if (denied) return denied;
+  if (!hasFeature(professionalId, "excluirCliente")) {
+    return NextResponse.json({ error: "Recurso não disponível nesta conta." }, { status: 403 });
+  }
+  const body = (await readJson(req)) as { telefone?: unknown } | undefined;
+  const telefone = typeof body?.telefone === "string" ? body.telefone.replace(/\D/g, "") : "";
+  if (telefone.length < 10 || telefone.length > 20) {
+    return NextResponse.json({ error: "Telefone inválido." }, { status: 400 });
+  }
+  try {
+    const result = await deleteCustomer(professionalId, telefone);
+    return NextResponse.json({ ok: true, ...result });
+  } catch (err) {
+    console.error("[customer-delete]", (err as { code?: string; message?: string }).code ?? (err as Error).message);
+    return NextResponse.json({ error: "Erro interno ao excluir a cliente." }, { status: 500 });
   }
 }

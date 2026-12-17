@@ -31,7 +31,8 @@
     "test:calendar-event": "npx tsx scripts/test-calendar-event.ts",
     "test:agenda-link": "npx tsx scripts/test-agenda-link.ts",
     "test:attend-all": "npx tsx scripts/test-attend-all.ts",
-    "test:reminders": "npx tsx scripts/test-reminders.ts"
+    "test:reminders": "npx tsx scripts/test-reminders.ts",
+    "test:phone-check": "npx tsx scripts/test-phone-check.ts"
   },
   "dependencies": {
     "@opentelemetry/api": "^1.9.1",
