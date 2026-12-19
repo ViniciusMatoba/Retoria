@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { dbAdmin, authAdmin } from "@/lib/firebaseAdmin";
 import { FieldValue } from "firebase-admin/firestore";
+import { getSaoPauloToday } from "@/lib/timezone";
 import type * as FirebaseFirestore from "firebase-admin/firestore";
 
 type Params = { params: Promise<{ professionalId: string }> };
@@ -45,6 +46,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   const slotsRef  = profRef.collection("availableSlots");
   const leadsRef  = profRef.collection("leads");
   const sbRef     = profRef.collection("slotBookings");
+  const today     = getSaoPauloToday();
 
   // 1. Ler todos os índices slotBookings (um documento por lead ativo)
   const sbSnap = await sbRef.get();
@@ -65,12 +67,23 @@ export async function POST(req: NextRequest, { params }: Params) {
       // Inativo com "manter na agenda" (escolha do profissional) continua com o horário ocupado
       const shouldRelease =
         !leadSnap.exists || (INACTIVE_STATUSES.has(leadSnap.data()?.status) && leadSnap.data()?.manterNaAgenda !== true);
+      // Agendamento que já passou: o índice não serve mais (horário passado não é oferecido).
+      // Apaga só o índice, sem mexer nos horários, para a próxima limpeza ler menos (19/12/2026).
+      const dataEscolhida = String(leadSnap.data()?.dataEscolhida ?? "");
+      const isPast = !shouldRelease && dataEscolhida !== "" && dataEscolhida < today;
 
-      return { leadId, slotIds, sbDocRef: sbDoc.ref, shouldRelease };
+      return { leadId, slotIds, sbDocRef: sbDoc.ref, shouldRelease, isPast };
     })
   );
 
   const toRelease = results.filter((r) => r.shouldRelease);
+
+  const pastRefs = results.filter((r) => r.isPast).map((r) => r.sbDocRef);
+  for (let i = 0; i < pastRefs.length; i += 500) {
+    const batch = dbAdmin.batch();
+    pastRefs.slice(i, i + 500).forEach((ref) => batch.delete(ref));
+    await batch.commit();
+  }
 
   if (toRelease.length === 0) {
     return NextResponse.json({ fixed: 0, checked: sbSnap.size });

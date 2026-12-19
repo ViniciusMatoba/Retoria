@@ -450,7 +450,7 @@ export default function PublicBookingExperience({
     setLoadingNextSlots(true);
     setNextSlotsError(false);
     setVisibleDays(DAYS_PER_PAGE);
-    fetch(`/api/next-slots?professionalId=${encodeURIComponent(currentProfId)}&services=${encodeURIComponent(selectedServiceIdsKey)}`, { cache: "no-store" })
+    fetch(`/api/next-slots?professionalId=${encodeURIComponent(currentProfId)}&services=${encodeURIComponent(selectedServiceIdsKey)}`)
       .then(r => r.ok ? r.json() : Promise.reject(new Error("next-slots " + r.status)))
       .then(data => { if (!cancelled) setServerNextSlots(data.slots ?? []); })
       .catch(() => { if (!cancelled) { setServerNextSlots([]); setNextSlotsError(true); } })

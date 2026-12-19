@@ -61,7 +61,10 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json(
       { slots: next.map(s => ({ id: s.id, data: s.data, horario: s.horario, disponivel: true })) },
-      { headers: { "Cache-Control": "no-store" } }
+      // Cache de 1 min na Vercel (19/12/2026): cada troca de serviço na página pública lia todos os horários
+      // e agendamentos dos próximos 30 dias e esgotou a cota diária do Firestore. O agendamento confere o
+      // horário de novo na hora de gravar, então uma sugestão com até 2 min de atraso não marca horário ocupado.
+      { headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=60" } }
     );
   } catch (err: any) {
     console.error("[api/next-slots]", err?.code ?? err?.message);
