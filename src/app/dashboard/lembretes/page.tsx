@@ -2,11 +2,14 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { collection, doc, getDocs, query, updateDoc, where } from "firebase/firestore";
-import { BellRing, Check, MessageCircle } from "lucide-react";
+import { BellRing, Check, CalendarX2, CircleCheck, MessageCircle, TriangleAlert } from "lucide-react";
 import { db } from "@/lib/firebase";
 import { useAuth } from "../../providers";
 import { formatPhoneFriendly, getWhatsAppLink } from "@/lib/whatsapp";
 import { addDaysSaoPaulo, getSaoPauloToday } from "@/lib/timezone";
+import { reminderStatusLabel, type ReminderAttempt } from "@/lib/reminders";
+import ReminderSettingsCard from "./ReminderSettingsCard";
+import { hasFeature } from "@/lib/accountFeatures";
 import GiftBadge from "../components/GiftBadge";
 
 interface ReminderLead {
@@ -17,6 +20,8 @@ interface ReminderLead {
   dataEscolhida: string;
   horarioEscolhido: string;
   lembreteEnviadoAt?: number | null;
+  lembreteAuto?: Record<string, ReminderAttempt>;
+  confirmacaoCliente?: "confirmado" | "remarcar" | null;
 }
 
 const DEFAULT_REMINDER =
@@ -61,6 +66,8 @@ export default function LembretesPage() {
             dataEscolhida: l.dataEscolhida,
             horarioEscolhido: l.horarioInicio ?? l.horarioEscolhido ?? "",
             lembreteEnviadoAt: l.lembreteEnviadoAt ?? null,
+            lembreteAuto: l.lembreteAuto ?? undefined,
+            confirmacaoCliente: l.confirmacaoCliente ?? null,
           }));
         rows.sort((a, b) => `${a.dataEscolhida} ${a.horarioEscolhido}`.localeCompare(`${b.dataEscolhida} ${b.horarioEscolhido}`));
         setLeads(rows);
@@ -116,7 +123,7 @@ export default function LembretesPage() {
     [leads, today, tomorrow, limit]
   );
 
-  const pending = leads.filter((l) => !l.lembreteEnviadoAt).length;
+  const pending = leads.filter((l) => !l.lembreteEnviadoAt && !Object.values(l.lembreteAuto ?? {}).some((a) => a.status === "enviado")).length;
 
   return (
     <div className="space-y-6">
@@ -129,8 +136,10 @@ export default function LembretesPage() {
           Agendamentos confirmados dos próximos dias. Envie o lembrete pelo WhatsApp com um toque.
           {!loading && leads.length > 0 && ` ${pending} pendente(s).`}
         </p>
-        <p className="text-xs text-slate-500 mt-1">A mensagem pode ser editada em Editar Perfil → Mensagens → Lembrete.</p>
+        <p className="text-xs text-slate-500 mt-1">A mensagem do envio manual pode ser editada em Editar Perfil → Mensagens → Lembrete.</p>
       </div>
+
+      {user && hasFeature(user.uid, "lembretesAutomaticos") && <ReminderSettingsCard user={user} businessName={profile?.nomeNegocio || profile?.nome || ""} />}
 
       {error && <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">{error}</div>}
 
@@ -151,10 +160,29 @@ export default function LembretesPage() {
                     <div className="min-w-0">
                       <div className="font-semibold text-slate-200 truncate">{l.horarioEscolhido} · {l.nome}</div>
                       <div className="text-xs text-slate-500 truncate">{l.servicoEscolhido} · {formatPhoneFriendly(l.telefone)}</div>
+                      {l.confirmacaoCliente === "confirmado" && (
+                        <div className="text-xs text-emerald-400 flex items-center gap-1 mt-0.5 font-semibold">
+                          <CircleCheck className="h-3 w-3" /> Cliente confirmou presença
+                        </div>
+                      )}
+                      {l.confirmacaoCliente === "remarcar" && (
+                        <div className="text-xs text-amber-400 flex items-center gap-1 mt-0.5 font-semibold">
+                          <CalendarX2 className="h-3 w-3" /> Cliente pediu para remarcar
+                        </div>
+                      )}
+                      {(() => {
+                        const auto = reminderStatusLabel(l);
+                        if (!auto) return null;
+                        return (
+                          <div className={`text-xs flex items-center gap-1 mt-0.5 ${auto.tone === "erro" ? "text-red-400" : auto.tone === "ok" ? "text-sky-400" : "text-slate-400"}`}>
+                            {auto.tone === "erro" ? <TriangleAlert className="h-3 w-3" /> : <Check className="h-3 w-3" />} {auto.text}
+                          </div>
+                        );
+                      })()}
                       {user && <GiftBadge className="mt-1" lead={{ id: l.id, pid: user.uid, nome: l.nome, telefone: l.telefone, dataEscolhida: l.dataEscolhida, status: "Agendado" }} />}
                       {l.lembreteEnviadoAt && (
                         <div className="text-xs text-emerald-400 flex items-center gap-1 mt-0.5">
-                          <Check className="h-3 w-3" /> Lembrete enviado em {new Date(l.lembreteEnviadoAt).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                          <Check className="h-3 w-3" /> Lembrete manual enviado em {new Date(l.lembreteEnviadoAt).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
                         </div>
                       )}
                     </div>

@@ -24,6 +24,14 @@ Este documento registra as principais decisões de design de software e escolhas
   * A funcionalidade sobe só com o deploy do app, sem passo manual de regras.
   * Cada leitura passa pelo servidor (sem tempo real nem cache local do Firestore); a validação fica em `src/lib/costs.ts`.
 
+## ADR 4: Lembretes automáticos pela API oficial do WhatsApp, com um número do Retoria
+* **Contexto**: O lembrete manual abre o WhatsApp do profissional (link wa.me). Envio sem ação humana exige API. Serviços não oficiais (WhatsApp Web) violam os termos e arriscam bloqueio do número.
+* **Decisão**: Usar a WhatsApp Cloud API (Meta) com um único número do Retoria e um modelo aprovado (`lembrete_agendamento`, categoria Utilidade). Horário fixo: 12:00 da véspera e 07:00 do dia para quem foi confirmado depois; cada profissional só liga/desliga e exclui serviços (`lembretesAuto`). A decisão de envio é pura (`src/lib/reminders.ts`). Agendador: GitHub Actions às 07:00 e 12:00 chamando `/api/cron/reminders` com `CRON_SECRET` (o cron do Vercel no plano gratuito não garante o horário dentro da hora). Envio reservado em transação para não duplicar.
+* **Consequências**:
+  * Custo por mensagem cobrado pela Meta na conta do Retoria; texto fixo (mudança exige novo modelo aprovado).
+  * Respostas digitadas pela cliente chegam ao número do Retoria, não ao do profissional; os botões são tratados automaticamente.
+  * Números próprios por profissional ficam como evolução futura.
+* **Atualização 15/12/2026**: na prática, a conexão foi feita com o **número da própria Michele pela coexistência** (WhatsApp Business no celular + API no mesmo número), e os lembretes ficam ligados só na conta dela (`lembretesAutomaticos`, ADR 5). Respostas digitadas chegam ao WhatsApp dela. As variáveis `WHATSAPP_*` são únicas no servidor: ligar lembretes em outra conta exigiria número por profissional (não implementado).
 ## ADR 5: Novidades ligadas por conta (Michele × Natália)
 * **Contexto**: Michele e Natália usam o mesmo sistema e o mesmo site. Toda mudança publicada aparecia nas duas. Em 25/11/2026 o usuário determinou: nada feito para uma conta entra na outra sem a autorização dele, e vice-versa.
 * **Decisão**: Um sistema só, com chave por conta em `src/lib/accountFeatures.ts` (lista de contas por novidade, pelo uid do dono). Toda novidade de aparência ou de funcionamento nova nasce ligada só na conta que pediu. Correções de erro e de segurança (sem mudar aparência ou uso) valem para todas.

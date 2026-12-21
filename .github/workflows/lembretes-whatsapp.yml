@@ -1,0 +1,37 @@
+# Chama a rota de lembretes automáticos às 07:00 e às 12:00 de Brasília (10:00 e 15:00 UTC).
+# 12:00: lembrete de quem é atendido amanhã. 07:00: de quem foi confirmado depois do envio da véspera.
+# O GitHub pode atrasar alguns minutos.
+# Precisa dos secrets do repositório (Settings → Secrets and variables → Actions):
+#   CRON_SECRET  mesma senha cadastrada no Vercel
+#   APP_URL      endereço do app, ex.: https://retoria.vercel.app
+# Sem os secrets o job termina sem fazer nada. Ver docs/WHATSAPP_LEMBRETES.md.
+name: Lembretes WhatsApp
+
+on:
+  schedule:
+    - cron: "0 10,15 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: lembretes-whatsapp
+  cancel-in-progress: false
+
+jobs:
+  enviar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Chamar /api/cron/reminders
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: ${{ secrets.APP_URL }}
+        run: |
+          if [ -z "$CRON_SECRET" ] || [ -z "$APP_URL" ]; then
+            echo "CRON_SECRET ou APP_URL não configurados; nada a fazer."
+            exit 0
+          fi
+          curl --fail-with-body --silent --show-error --max-time 90 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$APP_URL/api/cron/reminders"

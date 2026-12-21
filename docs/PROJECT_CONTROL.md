@@ -81,6 +81,7 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 | F44 | Geral | Desempenho: cache local do Firestore no painel (página pública sem cache), perfil exibido da cópia local, agenda não espera a consulta da equipe, horários só do mês atual em diante, página pública baixa só a janela de agendamento, calendário memorizado, desfoque removido, animação da agenda mais curta, limpeza de horários uma vez por sessão, branding com `cache()` | Implementado | Sim | Build; carregamento sem login conferido com `next start` | Não testada | Não | `firebase.ts`, `providers.tsx`, `DashboardShell.tsx`, `slots/page.tsx`, `p/[slug]/page.tsx`, `appBranding.ts` | Ganho só mensurável logado no aparelho real | Homologar no celular |
 | F45 | Página Pública | Botão "Consultar meus agendamentos": busca pelo WhatsApp e mostra próximos e já realizados (estabelecimento e equipe). Resposta mínima: data, horário, serviço, situação | Testado (separação e dados expostos) / Implementado (rota e tela) | Sim | `test:customer-appointments` 15/15; build | Não testada | Não | `src/lib/customerAppointments.ts`, `api/p/[slug]/appointments/route.ts`, `AppointmentLookup.tsx` | Sem senha: ver RISKS_AND_LIMITATIONS | Homologar com número real |
 | F46 | Financeiro | Custos e Materiais (`/dashboard/custos`, abaixo de Faturamento no menu): itens cadastrados com preço atual e marca de gasto fixo mensal; lançamentos por mês (compra/conta com data, quantidade, valor; atualiza o preço do item); "Lançar contas fixas"; resumo do mês e por categoria. Faturamento mostra Lucro do período (realizado − custos, margem) e Custos por categoria | Testado (cálculos) / Implementado (rotas e telas) | Sim | `test:costs` 21/21; build | Não testada | Não | `src/lib/costs.ts`, `src/lib/apiOwner.ts`, `api/professionals/[id]/materials`, `api/professionals/[id]/expenses`, `dashboard/custos/page.tsx`, `faturamento/page.tsx` | Gravação via Admin SDK (sem regra nova no Firestore); custos são do perfil logado, faturamento soma a equipe | Homologar com lançamentos reais |
+| F47 | Lembretes | Só na conta da Michele (`lembretesAutomaticos`, 14/12/2026). Lembrete automático pelo WhatsApp (API oficial da Meta): por profissional, liga/desliga, serviços excluídos, teste para o próprio WhatsApp. Envio fixo às 12:00 da véspera; quem for confirmado depois recebe às 07:00 do dia. Agendador 2x/dia (GitHub Actions → `/api/cron/reminders`); botões Confirmar/Remarcar com resposta automática; situação (enviado, entregue, lido, falhou, confirmou, pediu remarcar) na tela Lembretes | Testado (regras de envio) / Implementado (rotas, webhook, tela) / Bloqueado (conexão com a Meta) | Sim | `test:reminders` 29/29; build; rotas locais (401/403 sem senha, assinatura do webhook) | Não testada | Não | `src/lib/reminders.ts`, `src/lib/whatsappCloud.ts`, `api/cron/reminders`, `api/whatsapp/webhook`, `api/professionals/[id]/reminder-settings`, `lembretes/ReminderSettingsCard.tsx`, `.github/workflows/lembretes-whatsapp.yml`, `docs/WHATSAPP_LEMBRETES.md` | BLOQUEADO até conta Meta, número, modelo aprovado, variáveis no Vercel e secrets no GitHub (responsável: administrador do Retoria) | Conectar e homologar com número real |
 | F48 | Página Pública | Cliente cancela e remarca sozinha em "Consultar meus agendamentos", com 12 h ou mais de antecedência. Cancelar libera o horário; remarcar cancela o antigo e cria o novo na mesma transação. Profissional recebe aviso e vê "Cancelado/Remarcado pela cliente" em Leads | Testado (regra das 12 h e dados expostos) / Implementado (rotas e telas) | Sim | `test:customer-appointments` 25/25; build | Não testada | Não | `src/lib/customerAppointments.ts`, `src/lib/customerSelfService.ts`, `api/p/[slug]/appointments/cancel`, `api/bookings/create` (`remarcarDe`), `AppointmentLookup.tsx`, `PublicBookingExperience.tsx`, `leads/page.tsx` | Sem senha: quem souber o WhatsApp da cliente pode cancelar (ver RISKS). Numeração F47 reservada para o branch `feat/lembretes-automaticos` | Homologar com número real, inclusive com equipe |
 | F49 | Página Pública | "Agendar de novo": nos agendamentos anteriores da consulta, um toque marca os mesmos serviços (e o mesmo profissional da equipe), preenche o WhatsApp e leva para data e horário | Implementado | Sim | Build | Não testada | Não | `AppointmentLookup.tsx`, `PublicBookingExperience.tsx` | Serviço desativado: avisa e pede nova escolha | Homologar |
 | F50 | Leads | Avisos de agendamento no celular corrigidos (envio era cortado antes de sair; ícone inexistente; aviso duplicado) e cartão "Avisos de agendamento" em Leads: ligar/desligar por aparelho e aviso de teste. Avisos também em cancelamento e remarcação pela cliente. Confirmação continua manual (pedido entra como Novo), por decisão do usuário | Implementado | Sim | Build | Não testada | Não | `src/lib/sendPush.ts`, `public/firebase-messaging-sw.js`, `src/lib/fcm.ts`, `src/hooks/usePushNotification.ts`, `BookingAlertsCard.tsx`, `api/professionals/[id]/push-test`, `api/bookings/create` | Não testado em aparelho real; no iPhone exige app instalado na tela de início (iOS 16.4+) | Homologar em Android e iPhone |
@@ -304,6 +305,16 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Build**: Aprovado. **Teste manual**: Não executado.
 * **Deploy**: merge em `main` e publicação pela integração do Vercel. Teste pós-deploy em produção: NÃO TESTADO.
 
+## Verificação 2026-11-10 (2)
+
+* **Branch**: `feat/lembretes-automaticos` (a partir de `main` `ec805af`), sem merge até autorização do usuário.
+* **Backup prévio**: `Documentos/Retoria-backups/Retoria-2026-11-10-lembretes.bundle` (verificado).
+* **Alterações**: F47. Campo novo `professionals/{id}.lembretesAuto` (gravado pela rota com validação); campos novos nos leads `lembreteAuto` e `confirmacaoCliente`; coleção `whatsappMessages` só do servidor. Nenhuma regra nova do Firestore.
+* **TypeScript**: sem erros. **Lint**: arquivos novos sem problemas; `lembretes/page.tsx` com os 2 erros que já existiam na `main`.
+* **Ajuste a pedido do usuário**: horário fixo (12:00 da véspera; 07:00 do dia para quem foi confirmado depois) no lugar das antecedências e janela configuráveis; agendador só às 07:00 e 12:00.
+* **Testes**: `test:reminders` 29/29 (novo) e demais scripts aprovados. `test:rules` não executado (regras inalteradas).
+* **Build**: Aprovado. **`next start` local**: cron 401 sem senha ou com senha errada; webhook verifica o token (200/403), aceita só POST assinado (200/401).
+* **BLOQUEADO**: envio real. Causa: falta conectar a API oficial do WhatsApp (conta Meta, número, modelo `lembrete_agendamento` aprovado, variáveis no Vercel, secrets `CRON_SECRET`/`APP_URL` no GitHub). Impacto: sem isso a tela permite configurar, mas nada é enviado. Ação: seguir `docs/WHATSAPP_LEMBRETES.md`. Responsável sugerido: administrador do Retoria.
 ## Verificação 2026-11-12
 
 * **Branch**: `feat/autoatendimento-cliente` (a partir de `main` `ec805af`), sem merge até autorização do usuário. Independente de `feat/lembretes-automaticos` (não publicado).
@@ -560,6 +571,21 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Não verificado**: o botão na tela e a gravação de verdade (painel exige login).
 * **Deploy**: merge `0808f48` na `main`, Vercel `success` em 2026-12-14. Agenda e página da Michele respondem 200 em produção. Falta homologar o botão com login.
 
+## Verificação 2026-12-14 (lembretes: remarcar com link e só na Michele)
+
+* **Branch**: `feat/lembretes-automaticos`, atualizado com a `main` (`merge` com conflitos resolvidos mantendo as duas versões em `PROJECT_CONTROL`, `ARCHITECTURE_DECISIONS`, `RISKS_AND_LIMITATIONS`, `package.json` e `lembretes/page.tsx`). Backup: `Documentos/Retoria-backups/Retoria-2026-12-14-lembretes-link.bundle`.
+* **Pedido**: no botão "Preciso remarcar", a resposta automática leva o link da página de agendamento para a cliente remarcar sozinha.
+* **Alterações**: `rescheduleReplyText` em `src/lib/reminders.ts` (link da página; sem página, WhatsApp do profissional); webhook usa a função. Pela regra de separação (ADR 5), chave `lembretesAutomaticos` só na Michele: cartão "Envio automático" escondido nas outras contas, rota de configuração responde 403 e o agendador ignora as outras contas.
+* **Meta**: app criado, número cadastrado e modelo `lembrete_agendamento` enviado para análise pelo usuário (2026-12-14). Falta: aprovação do modelo, token, variáveis no Vercel, secrets no GitHub, webhook e teste.
+* **Testes**: todos os `test:*` aprovados (`test:reminders` 32/32, `test:account-features` 12/12). `test:rules` não executado (regras inalteradas). **TypeScript**: sem erros. **Lint**: `lembretes/page.tsx` 2/2, igual à `main`; arquivos dos lembretes sem problemas. **Build**: Aprovado. **Governança**: OK.
+* **Não verificado**: envio real, webhook e resposta com link (dependem das variáveis no Vercel, da publicação e do modelo aprovado).
+
+## Verificação 2026-12-15 (lembretes: coexistência e número do teste)
+
+* **Contexto**: o usuário conectou o número da própria Michele à API pela coexistência (WhatsApp Business no celular continua funcionando). Modelo `lembrete_agendamento` recriado na conta certa, em análise.
+* **Alteração**: "Enviar teste" passa a pedir o celular que recebe o teste (`readTestPhone`): o número do perfil agora é o remetente e a Meta não entrega mensagem de um número para ele mesmo. Recusa o próprio número do negócio. Guia `WHATSAPP_LEMBRETES.md` e ADR 4 atualizados com a coexistência.
+* **Testes**: todos os `test:*` aprovados (`test:reminders` 35/35); `test:rules` não executado (regras inalteradas). **TypeScript**: sem erros. **Lint**: arquivos alterados sem problemas. **Build**: Aprovado. **Governança**: OK.
+* **Não verificado**: envio real (aguarda modelo aprovado, variáveis no Vercel, secrets no GitHub e publicação).
 
 ## Verificação 2026-12-16 (excluir cliente e conferir WhatsApp)
 
@@ -570,6 +596,12 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Não verificado**: o botão Excluir cliente com login e a exclusão em dados reais.
 * **Deploy**: merge `3cce022` na `main`, Vercel `success` em 2026-12-16. Página da Michele e Clientes respondem 200 em produção; a conferência do WhatsApp está no código publicado. Falta homologar o botão Excluir cliente com login.
 
+## Verificação 2026-12-16 (lembretes atualizados com a main)
+
+* **Branch**: `feat/lembretes-automaticos`, atualizado com a `main` `c8e7cb9` (excluir cliente e conferir WhatsApp). Conflitos só em listas (chaves de conta, testes, scripts, esta página): mantidos os dois lados. Backup: `Documentos/Retoria-backups/Retoria-2026-12-16-lembretes-antes-merge.bundle`.
+* **Meta**: modelo `lembrete_agendamento` aprovado (Ativo) na conta do WhatsApp "Michele Moraes Sobrancelhas", a mesma do número dela (confirmado pelo usuário).
+* **Testes**: todos os `test:*` aprovados, menos `test:rules`, não executado (regras inalteradas); `test:reminders` 35/35, `test:account-features` 13/13. **TypeScript**: sem erros. **Build**: Aprovado. **Lint**: igual à `main`. **Governança**: OK.
+* **Não publicado**: aguarda as variáveis no Vercel, os secrets no GitHub e o "Pode publicar".
 ## Verificação 2026-12-19 (leituras do Firestore)
 
 * **Ocorrência**: em 18/12 à noite a página pública e o painel pararam nas duas contas. `/api/p/{slug}` respondia 500; a API REST do Firestore respondia 429 `RESOURCE_EXHAUSTED` ("Quota exceeded"). Vercel operando normal; código em produção inalterado desde `c8e7cb9`.
@@ -580,3 +612,9 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Testes**: todos os `test:*` aprovados, menos `test:rules`, não executado (regras inalteradas); `test:agenda-window` 9/9. **TypeScript**: sem erros. **Lint**: igual à `main` (Agenda 57/57, Leads 11/11). **Build**: Aprovado.
 * **Não verificado**: comportamento em produção (Firestore com cota esgotada e painel exige login). Conferir depois de publicar: Agenda do mês atual e do anterior, voltar meses, abrir agendamento antigo por Clientes, números da tela Leads.
 * **Deploy**: merge `1212972` na `main`, Vercel `success` em 2026-12-19 (02:20 UTC). Páginas respondem 200, mas o Firestore seguia com cota esgotada (429), então o cache de `next-slots` e as telas não puderam ser conferidos. Conferir depois da virada da cota (~5h de Brasília).
+
+## Verificação 2026-12-21 (lembretes prontos para publicar)
+
+* **Branch**: `feat/lembretes-automaticos` atualizado com a `main` `afa56a8` (redução de leituras). Conflitos só em listas (scripts e esta página). Backup: `Documentos/Retoria-backups/Retoria-2026-12-21-lembretes.bundle`.
+* **Meta**: app novo "Retoria lembretes" no portfólio da Michele, usuário do sistema com acesso ao app e à conta do WhatsApp; modelo aprovado. Vinicius informou que as variáveis do Vercel e os secrets do GitHub foram incluídos (não conferido por mim).
+* **Testes**: todos os `test:*` aprovados, menos `test:rules` (regras inalteradas); `test:reminders` 35/35. **TypeScript**: sem erros. **Lint**: Agenda 57/57. **Build**: Aprovado. **Governança**: OK.
