@@ -654,3 +654,4 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Correção**: botões do teste respondem com o mesmo texto da cliente (data fictícia "amanhã às 10:00 (teste)"), só para o celular do último teste, uma vez por botão; nenhum agendamento é alterado. Texto das respostas extraído para `replyText`.
 * **Testes**: todos os `test:*` aprovados, menos `test:rules` (regras inalteradas). **TypeScript**: sem erros. **Lint**: sem avisos no arquivo. **Build**: Aprovado.
 * **Bloqueio externo**: a entrega ainda falha com 131042 (forma de pagamento na conta do WhatsApp); o usuário resolve na Meta.
+* **Deploy**: merge `fc4dca4` na `main`, Vercel `success` em 2026-12-21. Falta homologar com um teste entregue (depende da forma de pagamento na Meta).
