@@ -3,10 +3,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { collection, getDocs } from "firebase/firestore";
 import type { User } from "firebase/auth";
-import { Bot, ChevronDown, Clock, Loader2, Send } from "lucide-react";
+import { Bot, ChevronDown, Clock, Loader2, RefreshCw, Send } from "lucide-react";
 import { db } from "@/lib/firebase";
-import { maskPhone } from "@/lib/whatsapp";
-import { DEFAULT_REMINDER_SETTINGS, REMINDER_TIMES, type ReminderSettings } from "@/lib/reminders";
+import { formatPhoneFriendly, maskPhone } from "@/lib/whatsapp";
+import { DEFAULT_REMINDER_SETTINGS, REMINDER_TIMES, reminderTestLabel, type ReminderSettings, type ReminderTestStatus } from "@/lib/reminders";
 
 // Texto do modelo aprovado na Meta (docs/WHATSAPP_LEMBRETES.md). Só para pré-visualização.
 export const TEMPLATE_PREVIEW =
@@ -24,6 +24,9 @@ export default function ReminderSettingsCard({ user, businessName }: { user: Use
   const [busy, setBusy] = useState<"" | "save" | "test">("");
   const [msg, setMsg] = useState<{ tone: "ok" | "erro"; text: string } | null>(null);
   const [testPhone, setTestPhone] = useState("");
+  // Situação do último "Enviar teste" (entregue, lido ou motivo da falha), avisada pela Meta depois do envio
+  const [teste, setTeste] = useState<ReminderTestStatus | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   const api = useCallback(async (init?: RequestInit) => {
     const token = await user.getIdToken();
@@ -43,6 +46,7 @@ export default function ReminderSettingsCard({ user, businessName }: { user: Use
         const [data, snap] = await Promise.all([api(), getDocs(collection(db, "professionals", user.uid, "services"))]);
         if (cancelled) return;
         setConfigured(data.configured);
+        setTeste(data.teste ?? null);
         setSettings(data.settings);
         setSaved(data.settings);
         setOpen(!data.settings.ativo); // ativo: mostra só o resumo; desativado: abre para configurar
@@ -80,12 +84,25 @@ export default function ReminderSettingsCard({ user, businessName }: { user: Use
   const sendTest = async () => {
     setBusy("test");
     try {
-      await api({ method: "POST", body: JSON.stringify({ telefone: testPhone }) });
+      const data = await api({ method: "POST", body: JSON.stringify({ telefone: testPhone }) });
+      setTeste(data.teste ?? null);
       setMsg({ tone: "ok", text: `Teste enviado para ${testPhone}. Os botões do teste não alteram nenhum agendamento.` });
     } catch (e) {
       setMsg({ tone: "erro", text: (e as Error).message });
     } finally {
       setBusy("");
+    }
+  };
+
+  const refreshTest = async () => {
+    setRefreshing(true);
+    try {
+      const data = await api();
+      setTeste(data.teste ?? null);
+    } catch (e) {
+      setMsg({ tone: "erro", text: (e as Error).message });
+    } finally {
+      setRefreshing(false);
     }
   };
 
@@ -169,6 +186,18 @@ export default function ReminderSettingsCard({ user, businessName }: { user: Use
 
           {msg && (
             <div className={`rounded-xl border p-3 text-sm ${msg.tone === "ok" ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-red-500/30 bg-red-500/10 text-red-300"}`}>{msg.text}</div>
+          )}
+
+          {configured && teste && (
+            <div className={`rounded-xl border p-3 text-xs space-y-2 ${teste.status === "falhou" ? "border-red-500/30 bg-red-500/10 text-red-300" : teste.status === "enviado" ? "border-slate-700 bg-slate-900/40 text-slate-300" : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"}`}>
+              <p>
+                <span className="font-semibold">Último teste</span> para {formatPhoneFriendly(teste.para)},{" "}
+                {new Date(teste.em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}: {reminderTestLabel(teste)}
+              </p>
+              <button type="button" onClick={refreshTest} disabled={refreshing} className="inline-flex items-center gap-1.5 font-semibold underline disabled:opacity-50">
+                <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} /> Atualizar situação
+              </button>
+            </div>
           )}
 
           {configured && (

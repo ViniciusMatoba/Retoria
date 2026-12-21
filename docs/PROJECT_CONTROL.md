@@ -636,3 +636,12 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Correção**: `templateParams` envia 4 informações; prévia do cartão Lembretes e `docs/WHATSAPP_LEMBRETES.md` sem o estabelecimento.
 * **Testes**: todos os `test:*` aprovados, menos `test:rules` (regras inalteradas); `test:reminders` 40/40. **TypeScript**: sem erros. **Lint**: igual à `main`. **Build**: Aprovado.
 * **Deploy**: merge `9e99eff` na `main`, Vercel `success` em 2026-12-21. Página da Michele 200; webhook no ar. Falta repetir o "Enviar teste".
+
+## Verificação 2026-12-21 (situação do teste de lembrete)
+
+* **Ocorrência**: "Enviar teste" voltou "Teste enviado" (a Meta aceitou), mas a mensagem não chegou ao celular. O motivo só vem depois, pelo webhook, e era descartado (o teste não tem agendamento).
+* **Branch**: `fix/situacao-teste-lembrete` (a partir de `main` `155ac82`).
+* **Correção**: o teste guarda o id da mensagem em `whatsappMessages` e a situação em `professionals/{id}.lembreteTeste`; o webhook atualiza para entregue, lido ou falhou (com código e motivo da Meta) e registra no log toda falha de entrega. O cartão Lembretes mostra "Último teste" com a situação e o botão "Atualizar situação".
+* **Dependência**: a Meta só manda os avisos de entrega se a conta do WhatsApp estiver inscrita no app (`POST /{WABA_ID}/subscribed_apps`, feito pelo usuário com o token).
+* **Testes**: todos os `test:*` aprovados, menos `test:rules` (regras inalteradas); `test:reminders` 45/45. **TypeScript**: sem erros. **Lint**: arquivos alterados sem avisos. **Build**: Aprovado.
+* **Segurança**: o token do WhatsApp apareceu num print da conversa; o usuário vai revogar e gerar outro quando o Vinicius puder trocar no Vercel (pendente).

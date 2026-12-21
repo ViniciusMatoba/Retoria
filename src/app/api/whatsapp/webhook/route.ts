@@ -88,7 +88,20 @@ async function handleStatus(st: WaStatus) {
   if (!["delivered", "read", "failed"].includes(st.status)) return;
   const mapSnap = await dbAdmin.collection("whatsappMessages").doc(st.id).get();
   const map = mapSnap.data() as { professionalId: string; leadId: string; key: string } | undefined;
+  if (st.status === "failed") console.error("[whatsapp:webhook] entrega falhou", st.id, st.errors?.[0]?.code, st.errors?.[0]?.title);
   if (!map) return;
+  if (map.leadId === "teste") {
+    // "Enviar teste" do cartão Lembretes: guarda a situação para mostrar na tela
+    const profRef = dbAdmin.collection("professionals").doc(map.professionalId);
+    if (st.status === "failed") {
+      const err = st.errors?.[0];
+      await profRef.update({ "lembreteTeste.status": "falhou", "lembreteTeste.erro": `${err?.code ?? ""}: ${err?.title ?? "não entregue"}`.slice(0, 150) });
+    } else {
+      const cur = (await profRef.get()).data()?.lembreteTeste?.status;
+      if (cur !== "lido") await profRef.update({ "lembreteTeste.status": st.status === "read" ? "lido" : "entregue" });
+    }
+    return;
+  }
   const leadRef = dbAdmin.collection("professionals").doc(map.professionalId).collection("leads").doc(map.leadId);
   const field = `lembreteAuto.${map.key}`;
   if (st.status === "failed") {

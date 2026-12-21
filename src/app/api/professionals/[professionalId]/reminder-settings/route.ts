@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { dbAdmin } from "@/lib/firebaseAdmin";
 import { readJson, requireOwner, serverError } from "@/lib/apiOwner";
-import { readReminderSettings, readTestPhone, templateParams, validateReminderSettings } from "@/lib/reminders";
+import { readReminderSettings, readReminderTest, readTestPhone, templateParams, validateReminderSettings } from "@/lib/reminders";
 import { sendReminderTemplate, whatsappConfigured } from "@/lib/whatsappCloud";
 import { addDaysSaoPaulo, getSaoPauloToday } from "@/lib/timezone";
 import { hasFeature } from "@/lib/accountFeatures";
@@ -23,7 +23,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   try {
     const snap = await dbAdmin.collection("professionals").doc(professionalId).get();
     return NextResponse.json(
-      { configured: whatsappConfigured(), settings: readReminderSettings(snap.data()?.lembretesAuto) },
+      { configured: whatsappConfigured(), settings: readReminderSettings(snap.data()?.lembretesAuto), teste: readReminderTest(snap.data()?.lembreteTeste) },
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (err) {
@@ -82,7 +82,13 @@ export async function POST(req: NextRequest, { params }: Params) {
       console.error("[reminder-settings:test]", result.error);
       return NextResponse.json({ error: `A Meta recusou o envio (${result.error}).` }, { status: 502 });
     }
-    return NextResponse.json({ ok: true });
+    // A entrega vem depois, pelo webhook (whatsappMessages liga o id da mensagem ao teste)
+    const teste = { para: phone, em: Date.now(), status: "enviado" as const };
+    await Promise.all([
+      dbAdmin.collection("whatsappMessages").doc(result.messageId).set({ professionalId, leadId: "teste", key: "teste", createdAt: Date.now() }),
+      dbAdmin.collection("professionals").doc(professionalId).update({ lembreteTeste: teste }),
+    ]);
+    return NextResponse.json({ ok: true, teste });
   } catch (err) {
     return serverError("[reminder-settings:test]", err);
   }
