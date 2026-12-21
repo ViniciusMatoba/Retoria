@@ -1,5 +1,6 @@
 import {
   buildReplyPayload,
+  cleanSecret,
   decideReminder,
   parseReplyPayload,
   readReminderSettings,
@@ -99,6 +100,12 @@ function main() {
   assert("remarcar: manda o link da página (e não o WhatsApp)", comLink === "Tudo bem, Maria! Avisamos Michele Moraes Sobrancelhas que você precisa remarcar o horário de 18/12/2026 às 14:00. Para escolher um novo horário, acesse: https://retoria.vercel.app/p/michele-moraes-sobrancelhas", comLink);
   assert("remarcar sem página: WhatsApp do profissional com 55", rescheduleReplyText({ ...base, whatsapp: "(11) 99999-8888" }).endsWith("pelo WhatsApp: https://wa.me/5511999998888"));
   assert("remarcar sem página e sem WhatsApp", rescheduleReplyText({ ...base, nome: "" }).startsWith("Tudo bem! Avisamos") && rescheduleReplyText(base).endsWith("entre em contato com Michele Moraes Sobrancelhas."));
+
+  // Senha colada no Vercel com espaço, quebra de linha ou aspas
+  assert("senha: tira espaços e quebra de linha", cleanSecret("  abc123\n") === "abc123");
+  assert("senha: tira aspas em volta", cleanSecret('"abc123"') === "abc123" && cleanSecret("'abc123'") === "abc123" && cleanSecret(' " abc123 " ') === "abc123");
+  assert("senha: aspas no meio ficam", cleanSecret('ab"c') === 'ab"c');
+  assert("senha: vazia ou ausente vira vazio", cleanSecret(undefined) === "" && cleanSecret("   ") === "" && cleanSecret('""') === "");
 
   console.log(`\n=== RESULTADO: ${passed} passaram, ${failed} falharam ===`);
   if (failed > 0) process.exit(1);

@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { formatPhoneForWhatsApp } from "@/lib/whatsapp";
-import { buildReplyPayload } from "@/lib/reminders";
+import { buildReplyPayload, cleanSecret } from "@/lib/reminders";
 
 // API oficial do WhatsApp (WhatsApp Cloud API, da Meta). Só no servidor.
 // Variáveis de ambiente (Vercel → Settings → Environment Variables), ver docs/WHATSAPP_LEMBRETES.md:
@@ -14,16 +14,17 @@ import { buildReplyPayload } from "@/lib/reminders";
 
 const GRAPH_VERSION = process.env.WHATSAPP_GRAPH_VERSION || "v23.0";
 
-export const whatsappConfigured = () => !!(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID);
+const env = (name: string) => cleanSecret(process.env[name]);
+export const whatsappConfigured = () => !!(env("WHATSAPP_TOKEN") && env("WHATSAPP_PHONE_NUMBER_ID"));
 
 type SendResult = { ok: true; messageId: string } | { ok: false; error: string };
 
 async function post(body: Record<string, unknown>): Promise<SendResult> {
   if (!whatsappConfigured()) return { ok: false, error: "nao-configurado" };
   try {
-    const res = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${process.env.WHATSAPP_PHONE_NUMBER_ID}/messages`, {
+    const res = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${env("WHATSAPP_PHONE_NUMBER_ID")}/messages`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${process.env.WHATSAPP_TOKEN}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${env("WHATSAPP_TOKEN")}`, "Content-Type": "application/json" },
       body: JSON.stringify({ messaging_product: "whatsapp", ...body }),
       signal: AbortSignal.timeout(10_000),
     });
@@ -61,7 +62,7 @@ export function sendText(to: string, text: string) {
 
 // Confere o cabeçalho X-Hub-Signature-256 que a Meta manda no webhook.
 export function validSignature(rawBody: string, header: string | null) {
-  const secret = process.env.WHATSAPP_APP_SECRET;
+  const secret = env("WHATSAPP_APP_SECRET");
   if (!secret || !header?.startsWith("sha256=")) return false;
   const expected = Buffer.from(createHmac("sha256", secret).update(rawBody, "utf8").digest("hex"));
   const got = Buffer.from(header.slice(7));

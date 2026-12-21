@@ -619,3 +619,11 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Meta**: app novo "Retoria lembretes" no portfólio da Michele, usuário do sistema com acesso ao app e à conta do WhatsApp; modelo aprovado. Vinicius informou que as variáveis do Vercel e os secrets do GitHub foram incluídos (não conferido por mim).
 * **Testes**: todos os `test:*` aprovados, menos `test:rules` (regras inalteradas); `test:reminders` 35/35. **TypeScript**: sem erros. **Lint**: Agenda 57/57. **Build**: Aprovado. **Governança**: OK.
 * **Deploy**: merge `103503c` na `main`, Vercel `success` em 2026-12-21. Webhook responde 403 a senha errada e o cron 401 sem a chave (rotas no ar e protegidas); página da Michele 200. Falta: webhook na Meta, app em modo Publicado, "Enviar teste" e ligar os envios.
+
+## Verificação 2026-12-21 (webhook: senha recusada)
+
+* **Ocorrência**: a Meta não validou o webhook ("Não foi possível validar o URL de callback ou o token de verificação"), nem depois de o Vinicius trocar a senha. A rota respondia 403 (senha diferente da do servidor ou variável ausente).
+* **Branch**: `fix/webhook-senha` (a partir de `main` `d06d93a`).
+* **Correção**: `cleanSecret` (`src/lib/reminders.ts`) tira espaços, quebras de linha e aspas em volta das variáveis do WhatsApp (senha do webhook, token, ID do número, chave do app). Sem `WHATSAPP_VERIFY_TOKEN` no servidor a rota responde 503 em vez de 403, para diagnosticar de fora sem usar a senha.
+* **Testes**: todos os `test:*` aprovados, menos `test:rules` (regras inalteradas); `test:reminders` 39/39. **TypeScript**: sem erros. **Lint**: arquivos alterados sem avisos. **Build**: Aprovado.
+* **Lembrete**: variável trocada no Vercel só vale depois de novo deploy (Redeploy).
