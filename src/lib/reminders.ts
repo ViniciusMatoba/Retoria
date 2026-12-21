@@ -176,3 +176,11 @@ export const readTestPhone = (body: unknown, senderPhone: string): { ok: true; p
   if (samePhone(digits, senderPhone)) return { ok: false, error: "Esse é o número que envia os lembretes. Use outro celular para receber o teste." };
   return { ok: true, phone: digits };
 };
+
+// Valor de variável de ambiente sem espaços, quebras de linha e aspas em volta (colagem no Vercel).
+// Sem valor útil devolve "". Correção de 21/12/2026: a verificação do webhook falhava com a senha "igual".
+export const cleanSecret = (raw: unknown): string => {
+  let v = typeof raw === "string" ? raw.trim() : "";
+  while (v.length >= 2 && ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'")))) v = v.slice(1, -1).trim();
+  return v;
+};

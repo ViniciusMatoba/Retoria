@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { dbAdmin } from "@/lib/firebaseAdmin";
-import { parseReplyPayload, rescheduleReplyText, samePhone } from "@/lib/reminders";
+import { cleanSecret, parseReplyPayload, rescheduleReplyText, samePhone } from "@/lib/reminders";
 import { sendText, validSignature } from "@/lib/whatsappCloud";
 
 // Webhook da API oficial do WhatsApp (configurado no app da Meta, campo "messages").
@@ -9,8 +9,10 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   const q = req.nextUrl.searchParams;
-  const expected = process.env.WHATSAPP_VERIFY_TOKEN;
-  if (expected && q.get("hub.mode") === "subscribe" && q.get("hub.verify_token") === expected) {
+  const expected = cleanSecret(process.env.WHATSAPP_VERIFY_TOKEN);
+  // Sem a variável no servidor responde 503 (diferente de senha errada, 403), para dar para diagnosticar de fora
+  if (!expected) return new NextResponse("Webhook not configured", { status: 503 });
+  if (q.get("hub.mode") === "subscribe" && cleanSecret(q.get("hub.verify_token")) === expected) {
     return new NextResponse(q.get("hub.challenge") ?? "", { status: 200, headers: { "Content-Type": "text/plain" } });
   }
   return new NextResponse("Forbidden", { status: 403 });
