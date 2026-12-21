@@ -627,3 +627,4 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Correção**: `cleanSecret` (`src/lib/reminders.ts`) tira espaços, quebras de linha e aspas em volta das variáveis do WhatsApp (senha do webhook, token, ID do número, chave do app). Sem `WHATSAPP_VERIFY_TOKEN` no servidor a rota responde 503 em vez de 403, para diagnosticar de fora sem usar a senha.
 * **Testes**: todos os `test:*` aprovados, menos `test:rules` (regras inalteradas); `test:reminders` 39/39. **TypeScript**: sem erros. **Lint**: arquivos alterados sem avisos. **Build**: Aprovado.
 * **Lembrete**: variável trocada no Vercel só vale depois de novo deploy (Redeploy).
+* **Deploy**: merge `aa32217` na `main`, Vercel `success` em 2026-12-21. Com senha qualquer o webhook responde 403 (não 503): a `WHATSAPP_VERIFY_TOKEN` existe no servidor. Falta a Meta validar com a mesma senha.
