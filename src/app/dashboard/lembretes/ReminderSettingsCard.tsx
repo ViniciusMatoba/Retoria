@@ -10,7 +10,7 @@ import { DEFAULT_REMINDER_SETTINGS, REMINDER_TIMES, type ReminderSettings } from
 
 // Texto do modelo aprovado na Meta (docs/WHATSAPP_LEMBRETES.md). Só para pré-visualização.
 export const TEMPLATE_PREVIEW =
-  "Olá, Maria! 👋 Passando para lembrar do seu agendamento de Design de sobrancelha para quinta, 12/11, às 14:00, com {estabelecimento}. Você confirma sua presença?";
+  "Olá, Maria! 👋 Passando para lembrar do seu agendamento de Design de sobrancelha para quinta, 12/11, às 14:00. Você confirma sua presença?";
 
 const hourLabel = (t: string) => `${Number(t.slice(0, 2))}h`;
 
