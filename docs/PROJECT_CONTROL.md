@@ -646,3 +646,11 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Testes**: todos os `test:*` aprovados, menos `test:rules` (regras inalteradas); `test:reminders` 45/45. **TypeScript**: sem erros. **Lint**: arquivos alterados sem avisos. **Build**: Aprovado.
 * **Segurança**: o token do WhatsApp apareceu num print da conversa; o usuário vai revogar e gerar outro quando o Vinicius puder trocar no Vercel (pendente).
 * **Deploy**: merge `a93856e` na `main`, Vercel `success` em 2026-12-21. Conta do WhatsApp `111295294891217` inscrita no app pelo usuário (`success: true`). Falta refazer o "Enviar teste" e ver a situação.
+
+## Verificação 2026-12-21 (botões do teste de lembrete)
+
+* **Ocorrência**: tocar em "Preciso remarcar" na mensagem de teste não respondia nada (o webhook ignorava botões sem agendamento).
+* **Branch**: `fix/resposta-botoes-teste` (a partir de `main` `9fdbf00`).
+* **Correção**: botões do teste respondem com o mesmo texto da cliente (data fictícia "amanhã às 10:00 (teste)"), só para o celular do último teste, uma vez por botão; nenhum agendamento é alterado. Texto das respostas extraído para `replyText`.
+* **Testes**: todos os `test:*` aprovados, menos `test:rules` (regras inalteradas). **TypeScript**: sem erros. **Lint**: sem avisos no arquivo. **Build**: Aprovado.
+* **Bloqueio externo**: a entrega ainda falha com 131042 (forma de pagamento na conta do WhatsApp); o usuário resolve na Meta.
