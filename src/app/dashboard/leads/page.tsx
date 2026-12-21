@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useCallback, useRef } from "react";
-import { collection, query, orderBy, onSnapshot, getDocs, doc, where, limit } from "firebase/firestore";
+import { collection, query, orderBy, onSnapshot, getDocs, doc, where, limit, type Query } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "../../providers";
 import { formatPhoneFriendly, getWhatsAppLink } from "@/lib/whatsapp";
@@ -256,18 +256,27 @@ export default function DashboardHome() {
     const profIds = activeProfId === "all"
       ? [user.uid, ...teamMembers.map((m) => m.id)]
       : [activeProfId ?? user.uid];
-    const byProf = new Map<string, Lead[]>();
-    const publish = () => setMetricLeads(Array.from(byProf.values()).flat());
+    // Duas consultas por profissional (correção de leituras do Firestore, 19/12/2026): os abertos (Novo e
+    // Agendado) de qualquer data e os deste mês (para "atendidos no mês"). Antes vinham todos os Atendido
+    // do histórico a cada abertura. O mesmo agendamento pode vir nas duas: junta pelo id.
+    const byKey = new Map<string, Lead[]>();
+    const publish = () => {
+      const byId = new Map<string, Lead>();
+      byKey.forEach((list) => list.forEach((l) => byId.set(`${l.professionalId ?? ""}:${l.id}`, l)));
+      setMetricLeads(Array.from(byId.values()));
+    };
+    const monthStart = `${getSaoPauloToday().slice(0, 7)}-01`;
 
-    const unsubs = profIds.map((pid) => {
-      const q = query(
-        collection(db, "professionals", pid, "leads"),
-        where("status", "in", ["Novo", "Agendado", "Atendido"])
-      );
-      return onSnapshot(q, (snap) => {
-        byProf.set(pid, snap.docs.map((d) => ({ id: d.id, ...d.data() } as Lead)));
+    const unsubs = profIds.flatMap((pid) => {
+      const leadsRef = collection(db, "professionals", pid, "leads");
+      const listen = (key: string, q: Query) => onSnapshot(q, (snap) => {
+        byKey.set(key, snap.docs.map((d) => ({ id: d.id, professionalId: pid, ...d.data() } as Lead)));
         publish();
       }, () => {});
+      return [
+        listen(`${pid}:abertos`, query(leadsRef, where("status", "in", ["Novo", "Agendado"]))),
+        listen(`${pid}:mes`, query(leadsRef, where("dataEscolhida", ">=", monthStart))),
+      ];
     });
     return () => unsubs.forEach((u) => u());
   }, [user, activeProfId, initialized, teamMembers]);

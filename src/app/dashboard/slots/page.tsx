@@ -6,6 +6,7 @@ import LeadCardActions from "../components/LeadCardActions";
 import { askReleaseSlot } from "../components/ReleaseSlotDialog";
 import { isInactiveStatus, occupiesTime, shouldAskToRelease, showsInAgenda } from "@/lib/leadStatus";
 import { hasFeature } from "@/lib/accountFeatures";
+import { initialLeadsFrom, widenLeadsFrom } from "@/lib/agendaWindow";
 import { readLeadParam } from "@/lib/agendaLink";
 import { attendAllDescription, runAttendAll, splitAttendable } from "@/lib/attendAll";
 import TimeGridCalendar, { type TimeGridDay, type TimeGridEvent } from "../components/TimeGridCalendar";
@@ -327,6 +328,11 @@ export default function SlotsPage() {
   // --- CALENDAR & COLOR THEME STATES ---
   const [calendarView, setCalendarView] = useState<"month" | "week" | "day">("month");
   const [calendarRefDate, setCalendarRefDate] = useState<string>("");
+  // Agendamentos carregados só da grade do mês anterior em diante; ao voltar no calendário a janela aumenta
+  // (correção de leituras do Firestore, 19/12/2026). Ajuste de estado durante a renderização, sem efeito.
+  const [leadsFrom, setLeadsFrom] = useState(() => initialLeadsFrom(getSaoPauloToday()));
+  const neededFrom = widenLeadsFrom(leadsFrom, calendarRefDate);
+  if (neededFrom !== leadsFrom) setLeadsFrom(neededFrom);
   const [calendarColors, setCalendarColors] = useState<Record<string, string>>(defaultCalendarColors);
   const [colorEditor, setColorEditor] = useState<Record<string, string>>(defaultCalendarColors);
   const [showColorsConfig, setShowColorsConfig] = useState(false);
@@ -441,11 +447,13 @@ export default function SlotsPage() {
   // Limpeza automática de slots bloqueados por leads cancelados/deletados
   useEffect(() => {
     if (!user) return;
-    // Uma vez por sessão do navegador: a rota lê todos os agendamentos ativos a cada chamada
+    // Uma vez por dia neste aparelho (era uma vez por sessão; no celular cada volta ao app abria sessão nova).
+    // A rota lê os índices de horário e o agendamento de cada um (correção de leituras, 19/12/2026).
     const cleanupFlag = `retoria_slots_cleanup_${user.uid}`;
+    const todayKey = getSaoPauloToday();
     try {
-      if (sessionStorage.getItem(cleanupFlag)) return;
-      sessionStorage.setItem(cleanupFlag, "1");
+      if (localStorage.getItem(cleanupFlag) === todayKey) return;
+      localStorage.setItem(cleanupFlag, todayKey);
     } catch {}
     user.getIdToken().then(token => {
       fetch(`/api/professionals/${user.uid}/slots/cleanup`, {
@@ -508,8 +516,13 @@ export default function SlotsPage() {
         .filter(c => c.nome && c.telefone));
     }).catch(err => console.error("Error loading customers:", err));
 
+  }, [user, activeProfId]);
+
+  // Agendamentos em tempo real, só a partir de leadsFrom (antes era o histórico inteiro a cada abertura)
+  useEffect(() => {
+    if (!user || !activeProfId) return;
     const leadsRef = collection(db, "professionals", activeProfId, "leads");
-    const unsubscribeLeads = onSnapshot(leadsRef, (snapshot) => {
+    const unsubscribeLeads = onSnapshot(query(leadsRef, where("dataEscolhida", ">=", leadsFrom)), (snapshot) => {
       const leadsList: any[] = [];
       snapshot.forEach(doc => {
         leadsList.push({ id: doc.id, ...doc.data() });
@@ -520,12 +533,17 @@ export default function SlotsPage() {
       // página o endereço novo ainda não existe durante a primeira renderização.
       const wanted = hasFeature(activeProfId, "abrirAgendamentoClientes") ? readLeadParam(window.location.search) : null;
       const lead = wanted ? leadsList.find((l) => l.id === wanted) : null;
-      if (lead) {
-        window.history.replaceState(null, "", window.location.pathname);
+      const openLead = (l: { id: string; dataEscolhida?: string }) => {
         setActiveTab("agenda");
-        if (lead.dataEscolhida) setCalendarRefDate(lead.dataEscolhida);
+        if (l.dataEscolhida) setCalendarRefDate(l.dataEscolhida);
         setCalendarView("day");
-        openEditRef.current?.(lead);
+        openEditRef.current?.(l);
+      };
+      if (wanted) window.history.replaceState(null, "", window.location.pathname);
+      if (lead) openLead(lead);
+      else if (wanted) {
+        // Agendamento antigo, fora da janela carregada: busca só ele
+        getDoc(doc(leadsRef, wanted)).then((d) => { if (d.exists()) openLead({ id: d.id, ...d.data() }); }).catch(() => {});
       }
     }, (err) => {
       console.error("Error loading leads:", err);
@@ -534,7 +552,7 @@ export default function SlotsPage() {
     return () => {
       unsubscribeLeads();
     };
-  }, [user, activeProfId]);
+  }, [user, activeProfId, leadsFrom]);
 
   // Initialize and clear inputs for manual booking modal
   useEffect(() => {
