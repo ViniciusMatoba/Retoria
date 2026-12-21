@@ -80,8 +80,9 @@ function main() {
 
   // 3. Mensagem e respostas
   const params = templateParams({ nome: "Maria  da Silva", servico: "Design\nde sobrancelha", data: "2026-11-12", horario: "14:00", estabelecimento: "Studio Bela" });
-  assert("parâmetros: primeiro nome, sem quebra de linha, data com dia da semana", JSON.stringify(params) === JSON.stringify(["Maria", "Design de sobrancelha", "quinta, 12/11", "14:00", "Studio Bela"]), JSON.stringify(params));
-  assert("parâmetro vazio vira '-'", templateParams({ nome: "", servico: "", data: "2026-11-12", horario: "14:00", estabelecimento: "" })[4] === "-");
+  assert("parâmetros: primeiro nome, sem quebra de linha, data com dia da semana", JSON.stringify(params) === JSON.stringify(["Maria", "Design de sobrancelha", "quinta, 12/11", "14:00"]), JSON.stringify(params));
+  assert("parâmetro vazio vira '-'", templateParams({ nome: "", servico: "", data: "2026-11-12", horario: "" })[3] === "-");
+  assert("modelo aprovado tem 4 informações", templateParams({ nome: "Ana", servico: "S", data: "2026-11-12", horario: "14:00", estabelecimento: "X" }).length === 4);
   const p = parseReplyPayload(buildReplyPayload("remarcar", "prof_1", "leadA"));
   assert("resposta 'remarcar' ida e volta", p?.action === "remarcar" && p.professionalId === "prof_1" && p.leadId === "leadA");
   assert("resposta forjada é recusada", parseReplyPayload("c|a/b|c") === null && parseReplyPayload("x|a|b") === null && parseReplyPayload(5) === null);

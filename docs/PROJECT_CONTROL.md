@@ -628,3 +628,10 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Testes**: todos os `test:*` aprovados, menos `test:rules` (regras inalteradas); `test:reminders` 39/39. **TypeScript**: sem erros. **Lint**: arquivos alterados sem avisos. **Build**: Aprovado.
 * **Lembrete**: variável trocada no Vercel só vale depois de novo deploy (Redeploy).
 * **Deploy**: merge `aa32217` na `main`, Vercel `success` em 2026-12-21. Com senha qualquer o webhook responde 403 (não 503): a `WHATSAPP_VERIFY_TOKEN` existe no servidor. Falta a Meta validar com a mesma senha.
+
+## Verificação 2026-12-21 (modelo com 4 informações)
+
+* **Ocorrência**: "Enviar teste" retornou erro 132000 da Meta ("Number of parameters does not match"). O modelo aprovado ficou com 4 informações (nome, serviço, data, horário), sem o nome do estabelecimento; o Retoria enviava 5.
+* **Branch**: `fix/modelo-4-informacoes` (a partir de `main` `8939236`).
+* **Correção**: `templateParams` envia 4 informações; prévia do cartão Lembretes e `docs/WHATSAPP_LEMBRETES.md` sem o estabelecimento.
+* **Testes**: todos os `test:*` aprovados, menos `test:rules` (regras inalteradas); `test:reminders` 40/40. **TypeScript**: sem erros. **Lint**: igual à `main`. **Build**: Aprovado.

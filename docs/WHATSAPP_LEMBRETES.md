@@ -41,7 +41,7 @@ No **Gerenciador do WhatsApp → Modelos de mensagem → Criar modelo**:
 - **Corpo** (copie exatamente, com as variáveis na ordem):
 
   ```
-  Olá, {{1}}! 👋 Passando para lembrar do seu agendamento de {{2}} para {{3}}, às {{4}}, com {{5}}. Você confirma sua presença?
+  Olá, {{1}}! 👋 Passando para lembrar do seu agendamento de {{2}} para {{3}}, às {{4}}. Você confirma sua presença?
   ```
 
   Exemplos pedidos pela Meta: `Maria`, `Design de sobrancelha`, `quinta, 12/11`, `14:00`, `Studio Bela`.

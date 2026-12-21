@@ -106,9 +106,10 @@ export const decideReminder = (lead: ReminderLead, settings: ReminderSettings, n
 
 const WEEKDAYS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 
-// Parâmetros do modelo aprovado na Meta, na ordem {{1}}..{{5}}:
-// nome, serviço, data, horário, estabelecimento. A Meta não aceita quebra de linha nem tabulação.
-export const templateParams = (p: { nome: string; servico: string; data: string; horario: string; estabelecimento: string }) => {
+// Parâmetros do modelo aprovado na Meta, na ordem {{1}}..{{4}}: nome, serviço, data, horário.
+// O modelo aprovado em 15/12/2026 ficou sem o nome do estabelecimento (antes era {{5}}); mandar a mais dá
+// erro 132000 da Meta. A Meta não aceita quebra de linha nem tabulação.
+export const templateParams = (p: { nome: string; servico: string; data: string; horario: string; estabelecimento?: string }) => {
   const clean = (s: string, max: number) => (s || "").replace(/[\n\r\t]+/g, " ").replace(/ {2,}/g, " ").trim().slice(0, max) || "-";
   const [y, m, d] = p.data.split("-").map(Number);
   const weekday = WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
@@ -117,7 +118,6 @@ export const templateParams = (p: { nome: string; servico: string; data: string;
     clean(p.servico, 80),
     clean(`${weekday}, ${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}`, 30),
     clean(p.horario, 10),
-    clean(p.estabelecimento, 60),
   ];
 };
 
