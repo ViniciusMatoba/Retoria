@@ -52,6 +52,7 @@ export async function POST(req: NextRequest) {
 async function handleReply(msg: WaMessage, origin: string) {
   const reply = parseReplyPayload(msg.button?.payload);
   if (!reply) return;
+  if (reply.leadId === "teste") return handleTestReply(msg, reply.professionalId, reply.action, origin);
   const profRef = dbAdmin.collection("professionals").doc(reply.professionalId);
   const leadRef = profRef.collection("leads").doc(reply.leadId);
   const [profSnap, leadSnap] = await Promise.all([profRef.get(), leadRef.get()]);
@@ -66,21 +67,33 @@ async function handleReply(msg: WaMessage, origin: string) {
 
   const nome = String(lead.nome ?? "").split(" ")[0];
   const quando = `${formatDate(lead.dataEscolhida ?? "")} às ${lead.horarioInicio || lead.horarioEscolhido || ""}`;
-  const estabelecimento = prof.nomeNegocio || prof.nome || "o estabelecimento";
-  let text: string;
-  if (reply.action === "confirmado") {
-    text = `Obrigado${nome ? `, ${nome}` : ""}! Sua presença está confirmada para ${quando}. Até lá! 😊`;
-  } else {
-    text = rescheduleReplyText({
-      nome,
-      estabelecimento,
-      quando,
-      pageUrl: prof.slugPublico ? `${origin}/p/${prof.slugPublico}` : undefined,
-      whatsapp: String(prof.telefoneWhatsapp ?? ""),
-    });
-  }
-  const sent = await sendText(msg.from, text);
+  const sent = await sendText(msg.from, replyText(reply.action, nome, quando, prof, origin));
   if (!sent.ok) console.error("[whatsapp:webhook] resposta não enviada", sent.error);
+}
+
+function replyText(action: "confirmado" | "remarcar", nome: string, quando: string, prof: FirebaseFirestore.DocumentData, origin: string) {
+  if (action === "confirmado") return `Obrigado${nome ? `, ${nome}` : ""}! Sua presença está confirmada para ${quando}. Até lá! 😊`;
+  return rescheduleReplyText({
+    nome,
+    estabelecimento: prof.nomeNegocio || prof.nome || "o estabelecimento",
+    quando,
+    pageUrl: prof.slugPublico ? `${origin}/p/${prof.slugPublico}` : undefined,
+    whatsapp: String(prof.telefoneWhatsapp ?? ""),
+  });
+}
+
+// Botões do "Enviar teste" (21/12/2026): respondem com o mesmo texto de uma cliente, sem tocar em
+// agendamento nenhum. Só para o celular que recebeu o último teste.
+async function handleTestReply(msg: WaMessage, professionalId: string, action: "confirmado" | "remarcar", origin: string) {
+  const profRef = dbAdmin.collection("professionals").doc(professionalId);
+  const prof = (await profRef.get()).data();
+  const teste = prof?.lembreteTeste;
+  if (!prof || !teste?.para || !samePhone(msg.from, String(teste.para))) return;
+  if (teste.resposta === action) return; // botão tocado duas vezes
+  await profRef.update({ "lembreteTeste.resposta": action });
+  const nome = String(prof.nome ?? "").split(" ")[0];
+  const sent = await sendText(msg.from, replyText(action, nome, "amanhã às 10:00 (teste)", prof, origin));
+  if (!sent.ok) console.error("[whatsapp:webhook] resposta do teste não enviada", sent.error);
 }
 
 // Entrega do lembrete: marca como lido/entregue ou falhou (ex.: número sem WhatsApp).
