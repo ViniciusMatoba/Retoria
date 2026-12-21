@@ -635,3 +635,4 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Branch**: `fix/modelo-4-informacoes` (a partir de `main` `8939236`).
 * **Correção**: `templateParams` envia 4 informações; prévia do cartão Lembretes e `docs/WHATSAPP_LEMBRETES.md` sem o estabelecimento.
 * **Testes**: todos os `test:*` aprovados, menos `test:rules` (regras inalteradas); `test:reminders` 40/40. **TypeScript**: sem erros. **Lint**: igual à `main`. **Build**: Aprovado.
+* **Deploy**: merge `9e99eff` na `main`, Vercel `success` em 2026-12-21. Página da Michele 200; webhook no ar. Falta repetir o "Enviar teste".
