@@ -655,3 +655,10 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Testes**: todos os `test:*` aprovados, menos `test:rules` (regras inalteradas). **TypeScript**: sem erros. **Lint**: sem avisos no arquivo. **Build**: Aprovado.
 * **Bloqueio externo**: a entrega ainda falha com 131042 (forma de pagamento na conta do WhatsApp); o usuário resolve na Meta.
 * **Deploy**: merge `fc4dca4` na `main`, Vercel `success` em 2026-12-21. Falta homologar com um teste entregue (depende da forma de pagamento na Meta).
+
+## Verificação 2026-12-21 (Enviar lembretes agora)
+
+* **Pedido**: enviar os lembretes na hora, sem depender do agendador do GitHub (não rodou às 12h do dia da publicação) nem da CRON_SECRET.
+* **Branch**: `fix/cron-secret-limpo` (a partir de `main` `44ea4ff`).
+* **Mudança**: envio extraído para `src/lib/remindersRunServer.ts` (`sendDueReminders`), usado pelo agendador e pela nova rota `POST /api/professionals/{id}/reminders-run` (dono logado, 1 vez por minuto, exige envio automático ligado). Botão "Enviar lembretes agora" no cartão Lembretes, só na Michele (`enviarLembretesAgora`). Mesmas regras: uma vez por agendamento, serviços excluídos, cancelados fora. O agendador passa a limpar aspas/espaços da CRON_SECRET (`cleanSecret`).
+* **Testes**: todos os `test:*` aprovados, menos `test:rules` (regras inalteradas), incluindo a nova asserção de `test:account-features`. **TypeScript**: sem erros. **Lint**: arquivos alterados sem avisos. **Build**: Aprovado.
