@@ -184,3 +184,19 @@ export const cleanSecret = (raw: unknown): string => {
   while (v.length >= 2 && ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'")))) v = v.slice(1, -1).trim();
   return v;
 };
+
+// Último "Enviar teste" (21/12/2026): a Meta aceita o envio e só depois avisa pelo webhook se entregou,
+// leu ou falhou (com o motivo). Guardado em professionals/{id}.lembreteTeste e mostrado no cartão.
+export interface ReminderTestStatus { para: string; em: number; status: "enviado" | "entregue" | "lido" | "falhou"; erro?: string }
+export const readReminderTest = (raw: unknown): ReminderTestStatus | null => {
+  const t = raw as Partial<ReminderTestStatus> | null | undefined;
+  if (!t || typeof t.para !== "string" || typeof t.em !== "number") return null;
+  const status = (["enviado", "entregue", "lido", "falhou"] as const).find((s) => s === t.status) ?? "enviado";
+  return { para: t.para, em: t.em, status, ...(typeof t.erro === "string" && t.erro ? { erro: t.erro.slice(0, 150) } : {}) };
+};
+export const reminderTestLabel = (t: ReminderTestStatus): string => {
+  if (t.status === "lido") return "Entregue e lido.";
+  if (t.status === "entregue") return "Entregue no celular.";
+  if (t.status === "falhou") return `A Meta não entregou (${t.erro || "sem motivo informado"}).`;
+  return "Aceito pela Meta, aguardando a confirmação de entrega. Se não mudar em alguns minutos, a conta do WhatsApp ainda não avisa o Retoria sobre as entregas.";
+};

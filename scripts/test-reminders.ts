@@ -1,5 +1,7 @@
 import {
   buildReplyPayload,
+  readReminderTest,
+  reminderTestLabel,
   cleanSecret,
   decideReminder,
   parseReplyPayload,
@@ -107,6 +109,13 @@ function main() {
   assert("senha: tira aspas em volta", cleanSecret('"abc123"') === "abc123" && cleanSecret("'abc123'") === "abc123" && cleanSecret(' " abc123 " ') === "abc123");
   assert("senha: aspas no meio ficam", cleanSecret('ab"c') === 'ab"c');
   assert("senha: vazia ou ausente vira vazio", cleanSecret(undefined) === "" && cleanSecret("   ") === "" && cleanSecret('""') === "");
+
+  // Situação do último teste
+  assert("teste: lê o salvo", JSON.stringify(readReminderTest({ para: "11974079187", em: 1, status: "entregue" })) === JSON.stringify({ para: "11974079187", em: 1, status: "entregue" }));
+  assert("teste: inválido vira null", readReminderTest(null) === null && readReminderTest({ para: 1 }) === null);
+  assert("teste: status desconhecido vira enviado", readReminderTest({ para: "1", em: 1, status: "x" })?.status === "enviado");
+  assert("teste: falha mostra o motivo", reminderTestLabel({ para: "1", em: 1, status: "falhou", erro: "131042: Business eligibility payment issue" }).includes("131042"));
+  assert("teste: lido", reminderTestLabel({ para: "1", em: 1, status: "lido" }) === "Entregue e lido.");
 
   console.log(`\n=== RESULTADO: ${passed} passaram, ${failed} falharam ===`);
   if (failed > 0) process.exit(1);
