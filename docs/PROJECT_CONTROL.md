@@ -645,3 +645,4 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Dependência**: a Meta só manda os avisos de entrega se a conta do WhatsApp estiver inscrita no app (`POST /{WABA_ID}/subscribed_apps`, feito pelo usuário com o token).
 * **Testes**: todos os `test:*` aprovados, menos `test:rules` (regras inalteradas); `test:reminders` 45/45. **TypeScript**: sem erros. **Lint**: arquivos alterados sem avisos. **Build**: Aprovado.
 * **Segurança**: o token do WhatsApp apareceu num print da conversa; o usuário vai revogar e gerar outro quando o Vinicius puder trocar no Vercel (pendente).
+* **Deploy**: merge `a93856e` na `main`, Vercel `success` em 2026-12-21. Conta do WhatsApp `111295294891217` inscrita no app pelo usuário (`success: true`). Falta refazer o "Enviar teste" e ver a situação.
