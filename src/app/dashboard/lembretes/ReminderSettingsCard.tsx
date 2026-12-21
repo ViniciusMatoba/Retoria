@@ -3,8 +3,9 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { collection, getDocs } from "firebase/firestore";
 import type { User } from "firebase/auth";
-import { Bot, ChevronDown, Clock, Loader2, RefreshCw, Send } from "lucide-react";
+import { Bot, ChevronDown, Clock, Loader2, RefreshCw, Send, Zap } from "lucide-react";
 import { db } from "@/lib/firebase";
+import { hasFeature } from "@/lib/accountFeatures";
 import { formatPhoneFriendly, maskPhone } from "@/lib/whatsapp";
 import { DEFAULT_REMINDER_SETTINGS, REMINDER_TIMES, reminderTestLabel, type ReminderSettings, type ReminderTestStatus } from "@/lib/reminders";
 
@@ -21,7 +22,9 @@ export default function ReminderSettingsCard({ user, businessName }: { user: Use
   const [services, setServices] = useState<{ id: string; nome: string }[]>([]);
   const [open, setOpen] = useState(false);
   const [showServices, setShowServices] = useState(false);
-  const [busy, setBusy] = useState<"" | "save" | "test">("");
+  const [busy, setBusy] = useState<"" | "save" | "test" | "run">("");
+  // Botão "Enviar lembretes agora" (Michele, 21/12/2026): manda na hora os que estão no horário
+  const runOn = hasFeature(user.uid, "enviarLembretesAgora");
   const [msg, setMsg] = useState<{ tone: "ok" | "erro"; text: string } | null>(null);
   const [testPhone, setTestPhone] = useState("");
   // Situação do último "Enviar teste" (entregue, lido ou motivo da falha), avisada pela Meta depois do envio
@@ -87,6 +90,26 @@ export default function ReminderSettingsCard({ user, businessName }: { user: Use
       const data = await api({ method: "POST", body: JSON.stringify({ telefone: testPhone }) });
       setTeste(data.teste ?? null);
       setMsg({ tone: "ok", text: `Teste enviado para ${testPhone}. Os botões do teste não alteram nenhum agendamento.` });
+    } catch (e) {
+      setMsg({ tone: "erro", text: (e as Error).message });
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const runNow = async () => {
+    setBusy("run");
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch(`/api/professionals/${user.uid}/reminders-run`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Não foi possível enviar. Tente novamente.");
+      const total = data.enviados + data.falhas;
+      setMsg(
+        total === 0
+          ? { tone: "ok", text: "Nenhum lembrete para enviar agora. Depois das 12h vão os de amanhã; das 7h às 12h, os de hoje que ainda não receberam." }
+          : { tone: data.falhas ? "erro" : "ok", text: `${data.enviados} lembrete(s) enviado(s)${data.falhas ? `, ${data.falhas} com falha` : ""}. Acompanhe a situação de cada um na lista.` }
+      );
     } catch (e) {
       setMsg({ tone: "erro", text: (e as Error).message });
     } finally {
@@ -224,6 +247,12 @@ export default function ReminderSettingsCard({ user, businessName }: { user: Use
               <button type="button" onClick={sendTest} disabled={busy !== "" || testPhone.replace(/\D/g, "").length < 10} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-300 hover:bg-slate-800 disabled:opacity-50">
                 {busy === "test" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                 Enviar teste
+              </button>
+            )}
+            {configured && runOn && saved.ativo && (
+              <button type="button" onClick={runNow} disabled={busy !== "" || dirty} title={dirty ? "Salve antes de enviar" : undefined} className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-600/50 px-4 py-2 text-sm font-semibold text-emerald-300 hover:bg-emerald-500/10 disabled:opacity-50">
+                {busy === "run" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4" />}
+                Enviar lembretes agora
               </button>
             )}
           </div>
