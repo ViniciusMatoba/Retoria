@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { dbAdmin } from "@/lib/firebaseAdmin";
-import { cleanSecret, parseReplyPayload, rescheduleReplyText, samePhone } from "@/lib/reminders";
+import { cleanSecret, parseReplyPayload, professionalCallName, rescheduleReplyText, samePhone } from "@/lib/reminders";
 import { sendText, validSignature } from "@/lib/whatsappCloud";
 
 // Webhook da API oficial do WhatsApp (configurado no app da Meta, campo "messages").
@@ -75,7 +75,7 @@ function replyText(action: "confirmado" | "remarcar", nome: string, quando: stri
   if (action === "confirmado") return `Obrigado${nome ? `, ${nome}` : ""}! Sua presença está confirmada para ${quando}. Até lá! 😊`;
   return rescheduleReplyText({
     nome,
-    estabelecimento: prof.nomeNegocio || prof.nome || "o estabelecimento",
+    estabelecimento: professionalCallName(prof.nome, prof.nomeNegocio),
     quando,
     pageUrl: prof.slugPublico ? `${origin}/p/${prof.slugPublico}` : undefined,
     whatsapp: String(prof.telefoneWhatsapp ?? ""),

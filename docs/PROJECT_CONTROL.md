@@ -663,3 +663,10 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Mudança**: envio extraído para `src/lib/remindersRunServer.ts` (`sendDueReminders`), usado pelo agendador e pela nova rota `POST /api/professionals/{id}/reminders-run` (dono logado, 1 vez por minuto, exige envio automático ligado). Botão "Enviar lembretes agora" no cartão Lembretes, só na Michele (`enviarLembretesAgora`). Mesmas regras: uma vez por agendamento, serviços excluídos, cancelados fora. O agendador passa a limpar aspas/espaços da CRON_SECRET (`cleanSecret`).
 * **Testes**: todos os `test:*` aprovados, menos `test:rules` (regras inalteradas), incluindo a nova asserção de `test:account-features`. **TypeScript**: sem erros. **Lint**: arquivos alterados sem avisos. **Build**: Aprovado.
 * **Deploy**: merge `30b1f09` na `main`, Vercel `success` em 2026-12-21. Produção: página pública 200; `reminders-run` sem login 401; agendador sem senha 401. Falta homologar o botão na conta da Michele.
+
+## Verificação 2026-12-22 (texto da resposta "Preciso remarcar")
+
+* **Pedido**: deixar claro que a cliente também pode cancelar e chamar só "a Michele" (sem "Moraes Sobrancelhas").
+* **Branch**: `fix/texto-remarcar` (a partir de `main` `db2779d`).
+* **Mudança**: `rescheduleReplyText` fala em "novo horário ou cancelar" e indica o botão "Meus agendamentos" da página; `professionalCallName` usa o primeiro nome do perfil ("a Michele"), com o nome do negócio como reserva. Só afeta os lembretes automáticos (conta da Michele).
+* **Testes**: todos os `test:*` aprovados, menos `test:rules` (regras inalteradas); `test:reminders` 48/48. **TypeScript**: sem erros. **Lint**: sem avisos. **Build**: Aprovado.

@@ -159,12 +159,20 @@ export const reminderStatusLabel = (lead: Pick<ReminderLead, "lembreteAuto">) =>
 
 // Resposta automática ao botão "Preciso remarcar": manda o link da página de agendamento, onde a cliente
 // remarca sozinha em "Meus agendamentos". Sem página, cai no WhatsApp do profissional.
+// "estabelecimento" aqui é como a profissional é chamada na conversa: só o primeiro nome ("a Michele"), pedido de 22/12/2026.
 export const rescheduleReplyText = (p: { nome: string; estabelecimento: string; quando: string; pageUrl?: string; whatsapp?: string }) => {
   const ola = `Tudo bem${p.nome ? `, ${p.nome}` : ""}! Avisamos ${p.estabelecimento} que você precisa remarcar o horário de ${p.quando}.`;
   const phone = (p.whatsapp ?? "").replace(/\D/g, "");
-  if (p.pageUrl) return `${ola} Para escolher um novo horário, acesse: ${p.pageUrl}`;
-  if (phone.length >= 10) return `${ola} Para combinar um novo horário, fale com ${p.estabelecimento} pelo WhatsApp: https://wa.me/${phone.startsWith("55") ? phone : `55${phone}`}`;
-  return `${ola} Para combinar um novo horário, entre em contato com ${p.estabelecimento}.`;
+  if (p.pageUrl) return `${ola} Para escolher um novo horário ou cancelar, acesse ${p.pageUrl} e toque em "Meus agendamentos".`;
+  if (phone.length >= 10) return `${ola} Para remarcar ou cancelar, fale com ${p.estabelecimento} pelo WhatsApp: https://wa.me/${phone.startsWith("55") ? phone : `55${phone}`}`;
+  return `${ola} Para remarcar ou cancelar, entre em contato com ${p.estabelecimento}.`;
+};
+
+// Como a mensagem chama a profissional: "a Michele" (primeiro nome do perfil); sem nome, o do negócio.
+export const professionalCallName = (nome: unknown, nomeNegocio: unknown): string => {
+  const first = typeof nome === "string" ? nome.trim().split(/\s+/)[0] : "";
+  if (first) return `a ${first}`;
+  return typeof nomeNegocio === "string" && nomeNegocio.trim() ? nomeNegocio.trim() : "o estabelecimento";
 };
 
 // Número que recebe o "Enviar teste": digitado na tela. Com a coexistência (mesmo número no app e na API),
