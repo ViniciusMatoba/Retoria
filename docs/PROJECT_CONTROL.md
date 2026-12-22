@@ -678,3 +678,4 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Branch**: `feat/leads-agendar-whatsapp` (a partir de `main` `c84d28a`).
 * **Mudança**: `buildLeadMsg` (montagem da mensagem por status) saiu de dentro da tabela; `handleUpdateStatus` abre `wa.me` com o modelo "Agendado" do Editar Perfil (ou texto padrão de confirmação) antes de qualquer espera, para o navegador não bloquear a aba. Só na Michele (`whatsappAoAgendar`).
 * **Testes**: todos os `test:*` aprovados, menos `test:rules` (regras inalteradas), com a nova asserção em `test:account-features`. **TypeScript**: sem erros. **Lint**: 12 avisos na página, iguais à `main`. **Build**: Aprovado.
+* **Deploy**: merge `1265bf2` na `main`, Vercel `success` em 2026-12-22. Falta homologar mudando um pedido para Agendado na conta da Michele (computador e celular).
