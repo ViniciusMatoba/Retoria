@@ -670,3 +670,4 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Branch**: `fix/texto-remarcar` (a partir de `main` `db2779d`).
 * **Mudança**: `rescheduleReplyText` fala em "novo horário ou cancelar" e indica o botão "Meus agendamentos" da página; `professionalCallName` usa o primeiro nome do perfil ("a Michele"), com o nome do negócio como reserva. Só afeta os lembretes automáticos (conta da Michele).
 * **Testes**: todos os `test:*` aprovados, menos `test:rules` (regras inalteradas); `test:reminders` 48/48. **TypeScript**: sem erros. **Lint**: sem avisos. **Build**: Aprovado.
+* **Deploy**: merge `d8b1ac6` na `main`, Vercel `success` em 2026-12-22. Falta homologar tocando em "Preciso remarcar" numa mensagem entregue.
