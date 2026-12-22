@@ -17,6 +17,7 @@ import NoShowFeeCard from "../components/NoShowFeeCard";
 import GiftBadge from "../components/GiftBadge";
 import { askReleaseSlot } from "../components/ReleaseSlotDialog";
 import { brl, shouldAskToRelease } from "@/lib/leadStatus";
+import { hasFeature } from "@/lib/accountFeatures";
 
 interface Lead {
   id: string;
@@ -282,8 +283,32 @@ export default function DashboardHome() {
   }, [user, activeProfId, initialized, teamMembers]);
 
   // ── Update status ──────────────────────────────────────────────────────────
+  // Mensagem do WhatsApp para a cliente: modelo do status (Editar Perfil) ou o texto padrão
+  const buildLeadMsg = (lead: Lead, status: string, fallback: string) => {
+    const templates = profile?.messageTemplates ?? {};
+    const isPresencial = profile?.serviceLocationType === "physical" || profile?.serviceLocationType === "both";
+    const addr = isPresencial && profile?.publicAddress?.street
+      ? [profile.publicAddress.street + (profile.publicAddress.number ? ", " + profile.publicAddress.number : ""), profile.publicAddress.city, profile.publicAddress.state].filter(Boolean).join(" - ")
+      : undefined;
+    const tpl = templates[status] || fallback;
+    return tpl
+      .replace(/{nome}/g, lead.nome)
+      .replace(/{servico}/g, lead.servicoEscolhido)
+      .replace(/{data}/g, formatDate(lead.dataEscolhida))
+      .replace(/{horario}/g, lead.horarioEscolhido)
+      .replace(/{profissional}/g, profile?.nomeNegocio || profile?.nome || "")
+      .replace(addr ? /{endereco}/g : /,?\s*{endereco}/g, addr ?? "")
+      .trim();
+  };
+
   const handleUpdateStatus = async (lead: Lead, newStatus: LeadStatus) => {
     if (!user || updatingLeadId) return;
+    // Ao passar para Agendado, já abre o WhatsApp com a mensagem de confirmação (Michele, 22/12/2026).
+    // Abre antes de qualquer espera para o navegador não bloquear a nova aba.
+    if (newStatus === "Agendado" && lead.status !== "Agendado" && hasFeature(user.uid, "whatsappAoAgendar")) {
+      const confirmMsg = buildLeadMsg(lead, "Agendado", `Olá ${lead.nome}, seu horário de "${lead.servicoEscolhido}" está confirmado para ${formatDate(lead.dataEscolhida)} às ${lead.horarioEscolhido}. Até lá!`);
+      window.open(getWhatsAppLink(lead.telefone, confirmMsg), "_blank", "noopener,noreferrer");
+    }
     // Inativando antes do horário: pergunta se libera o horário ou mantém na agenda
     let liberarHorario: boolean | undefined;
     if (shouldAskToRelease(lead, newStatus, nowEpoch())) {
@@ -666,22 +691,7 @@ export default function DashboardHome() {
               </thead>
               <tbody className="divide-y divide-slate-800/50">
                 {filteredLeads.map((lead) => {
-                  const templates = profile?.messageTemplates ?? {};
-                  const isPresencial = profile?.serviceLocationType === "physical" || profile?.serviceLocationType === "both";
-                  const addr = isPresencial && profile?.publicAddress?.street
-                    ? [profile.publicAddress.street + (profile.publicAddress.number ? ", " + profile.publicAddress.number : ""), profile.publicAddress.city, profile.publicAddress.state].filter(Boolean).join(" - ")
-                    : undefined;
-                  const buildMsg = (status: string, fallback: string) => {
-                    const tpl = templates[status] || fallback;
-                    return tpl
-                      .replace(/{nome}/g, lead.nome)
-                      .replace(/{servico}/g, lead.servicoEscolhido)
-                      .replace(/{data}/g, formatDate(lead.dataEscolhida))
-                      .replace(/{horario}/g, lead.horarioEscolhido)
-                      .replace(/{profissional}/g, profile?.nomeNegocio || profile?.nome || "")
-                      .replace(addr ? /{endereco}/g : /,?\s*{endereco}/g, addr ?? "")
-                      .trim();
-                  };
+                  const buildMsg = (status: string, fallback: string) => buildLeadMsg(lead, status, fallback);
                   const msgText = buildMsg(lead.status, `Olá ${lead.nome}, recebi seu pedido para o serviço "${lead.servicoEscolhido}" em ${formatDate(lead.dataEscolhida)} às ${lead.horarioEscolhido}. Vamos confirmar?`);
                   const whatsappChatUrl = getWhatsAppLink(lead.telefone, msgText);
                   const cancelMsgText = buildMsg("Cancelado", `Olá ${lead.nome}, precisamos cancelar o agendamento de "${lead.servicoEscolhido}" previsto para ${formatDate(lead.dataEscolhida)} às ${lead.horarioEscolhido}. Lamentamos o inconveniente. Entre em contato para remarcar!`);
