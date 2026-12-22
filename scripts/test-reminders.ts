@@ -7,6 +7,7 @@ import {
   parseReplyPayload,
   readReminderSettings,
   readTestPhone,
+  professionalCallName,
   rescheduleReplyText,
   samePhone,
   templateParams,
@@ -100,7 +101,7 @@ function main() {
   // Resposta ao "Preciso remarcar"
   const base = { nome: "Maria", estabelecimento: "Michele Moraes Sobrancelhas", quando: "18/12/2026 às 14:00" };
   const comLink = rescheduleReplyText({ ...base, pageUrl: "https://retoria.vercel.app/p/michele-moraes-sobrancelhas", whatsapp: "11999998888" });
-  assert("remarcar: manda o link da página (e não o WhatsApp)", comLink === "Tudo bem, Maria! Avisamos Michele Moraes Sobrancelhas que você precisa remarcar o horário de 18/12/2026 às 14:00. Para escolher um novo horário, acesse: https://retoria.vercel.app/p/michele-moraes-sobrancelhas", comLink);
+  assert("remarcar: manda o link da página (e não o WhatsApp)", comLink === "Tudo bem, Maria! Avisamos Michele Moraes Sobrancelhas que você precisa remarcar o horário de 18/12/2026 às 14:00. Para escolher um novo horário ou cancelar, acesse https://retoria.vercel.app/p/michele-moraes-sobrancelhas e toque em \"Meus agendamentos\".", comLink);
   assert("remarcar sem página: WhatsApp do profissional com 55", rescheduleReplyText({ ...base, whatsapp: "(11) 99999-8888" }).endsWith("pelo WhatsApp: https://wa.me/5511999998888"));
   assert("remarcar sem página e sem WhatsApp", rescheduleReplyText({ ...base, nome: "" }).startsWith("Tudo bem! Avisamos") && rescheduleReplyText(base).endsWith("entre em contato com Michele Moraes Sobrancelhas."));
 
@@ -116,6 +117,11 @@ function main() {
   assert("teste: status desconhecido vira enviado", readReminderTest({ para: "1", em: 1, status: "x" })?.status === "enviado");
   assert("teste: falha mostra o motivo", reminderTestLabel({ para: "1", em: 1, status: "falhou", erro: "131042: Business eligibility payment issue" }).includes("131042"));
   assert("teste: lido", reminderTestLabel({ para: "1", em: 1, status: "lido" }) === "Entregue e lido.");
+
+  // Como a resposta chama a profissional (22/12/2026)
+  assert("chama pelo primeiro nome", professionalCallName("Michele Moraes Alves", "Michele Moraes Sobrancelhas") === "a Michele");
+  assert("sem nome usa o do negócio", professionalCallName("", "Studio X") === "Studio X" && professionalCallName(undefined, undefined) === "o estabelecimento");
+  assert("remarcar fala em cancelar", rescheduleReplyText({ nome: "Ana", estabelecimento: "a Michele", quando: "x", pageUrl: "u" }).includes("ou cancelar") && rescheduleReplyText({ nome: "Ana", estabelecimento: "a Michele", quando: "x" }).includes("remarcar ou cancelar"));
 
   console.log(`\n=== RESULTADO: ${passed} passaram, ${failed} falharam ===`);
   if (failed > 0) process.exit(1);
