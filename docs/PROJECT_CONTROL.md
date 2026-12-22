@@ -671,3 +671,10 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Mudança**: `rescheduleReplyText` fala em "novo horário ou cancelar" e indica o botão "Meus agendamentos" da página; `professionalCallName` usa o primeiro nome do perfil ("a Michele"), com o nome do negócio como reserva. Só afeta os lembretes automáticos (conta da Michele).
 * **Testes**: todos os `test:*` aprovados, menos `test:rules` (regras inalteradas); `test:reminders` 48/48. **TypeScript**: sem erros. **Lint**: sem avisos. **Build**: Aprovado.
 * **Deploy**: merge `d8b1ac6` na `main`, Vercel `success` em 2026-12-22. Falta homologar tocando em "Preciso remarcar" numa mensagem entregue.
+
+## Verificação 2026-12-22 (WhatsApp ao agendar em Leads)
+
+* **Pedido**: em Leads, ao mudar o status para Agendado, abrir o WhatsApp com a mensagem de confirmação, sem clicar em "Conversar". O usuário dispensou manter a linha visível com o filtro "Novo".
+* **Branch**: `feat/leads-agendar-whatsapp` (a partir de `main` `c84d28a`).
+* **Mudança**: `buildLeadMsg` (montagem da mensagem por status) saiu de dentro da tabela; `handleUpdateStatus` abre `wa.me` com o modelo "Agendado" do Editar Perfil (ou texto padrão de confirmação) antes de qualquer espera, para o navegador não bloquear a aba. Só na Michele (`whatsappAoAgendar`).
+* **Testes**: todos os `test:*` aprovados, menos `test:rules` (regras inalteradas), com a nova asserção em `test:account-features`. **TypeScript**: sem erros. **Lint**: 12 avisos na página, iguais à `main`. **Build**: Aprovado.
