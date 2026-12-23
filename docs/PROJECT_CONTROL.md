@@ -686,3 +686,4 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Branch**: `fix/whatsapp-ao-agendar` (a partir de `main` `19262f4`).
 * **Correção**: tenta abrir a aba; se o navegador bloquear, mostra a janela "Enviar confirmação no WhatsApp" com o botão "Abrir WhatsApp" (o toque libera a abertura; se ainda bloquear, abre na mesma aba).
 * **Testes**: todos os `test:*` aprovados, menos `test:rules`. **TypeScript**: sem erros. **Lint**: igual à `main`. **Build**: Aprovado.
+* **Deploy**: merge `f844c58` na `main`, Vercel `success` em 2026-12-23. Falta homologar no celular da Michele.
