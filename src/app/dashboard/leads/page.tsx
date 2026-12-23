@@ -307,7 +307,20 @@ export default function DashboardHome() {
     // Abre antes de qualquer espera para o navegador não bloquear a nova aba.
     if (newStatus === "Agendado" && lead.status !== "Agendado" && hasFeature(user.uid, "whatsappAoAgendar")) {
       const confirmMsg = buildLeadMsg(lead, "Agendado", `Olá ${lead.nome}, seu horário de "${lead.servicoEscolhido}" está confirmado para ${formatDate(lead.dataEscolhida)} às ${lead.horarioEscolhido}. Até lá!`);
-      window.open(getWhatsAppLink(lead.telefone, confirmMsg), "_blank", "noopener,noreferrer");
+      const url = getWhatsAppLink(lead.telefone, confirmMsg);
+      // A lista de status não conta como clique para o navegador e a nova aba pode ser bloqueada
+      // (correção de 23/12/2026). Sem aba aberta, mostra um botão: com o toque, a abertura é sempre liberada.
+      const win = window.open(url, "_blank");
+      if (win) win.opener = null;
+      else {
+        showConfirmationModal({
+          title: "Enviar confirmação no WhatsApp",
+          description: `A mensagem de confirmação para ${lead.nome} já está pronta. Toque em "Abrir WhatsApp" para enviar.`,
+          confirmLabel: "Abrir WhatsApp",
+          cancelLabel: "Agora não",
+          onConfirm: () => { const w = window.open(url, "_blank"); if (w) w.opener = null; else window.location.href = url; },
+        });
+      }
     }
     // Inativando antes do horário: pergunta se libera o horário ou mantém na agenda
     let liberarHorario: boolean | undefined;
