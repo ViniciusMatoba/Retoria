@@ -679,3 +679,10 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Mudança**: `buildLeadMsg` (montagem da mensagem por status) saiu de dentro da tabela; `handleUpdateStatus` abre `wa.me` com o modelo "Agendado" do Editar Perfil (ou texto padrão de confirmação) antes de qualquer espera, para o navegador não bloquear a aba. Só na Michele (`whatsappAoAgendar`).
 * **Testes**: todos os `test:*` aprovados, menos `test:rules` (regras inalteradas), com a nova asserção em `test:account-features`. **TypeScript**: sem erros. **Lint**: 12 avisos na página, iguais à `main`. **Build**: Aprovado.
 * **Deploy**: merge `1265bf2` na `main`, Vercel `success` em 2026-12-22. Falta homologar mudando um pedido para Agendado na conta da Michele (computador e celular).
+
+## Verificação 2026-12-23 (WhatsApp ao agendar no celular)
+
+* **Ocorrência**: no celular, mudar para Agendado não abria o WhatsApp. O seletor nativo da lista de status não conta como toque para o navegador, que bloqueia a nova aba sem aviso (o código está em produção, conferido no pacote publicado).
+* **Branch**: `fix/whatsapp-ao-agendar` (a partir de `main` `19262f4`).
+* **Correção**: tenta abrir a aba; se o navegador bloquear, mostra a janela "Enviar confirmação no WhatsApp" com o botão "Abrir WhatsApp" (o toque libera a abertura; se ainda bloquear, abre na mesma aba).
+* **Testes**: todos os `test:*` aprovados, menos `test:rules`. **TypeScript**: sem erros. **Lint**: igual à `main`. **Build**: Aprovado.
