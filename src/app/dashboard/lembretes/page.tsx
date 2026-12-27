@@ -9,6 +9,7 @@ import { formatPhoneFriendly, getWhatsAppLink } from "@/lib/whatsapp";
 import { addDaysSaoPaulo, getSaoPauloToday } from "@/lib/timezone";
 import { reminderStatusLabel, type ReminderAttempt } from "@/lib/reminders";
 import ReminderSettingsCard from "./ReminderSettingsCard";
+import BotSettingsCard from "./BotSettingsCard";
 import { hasFeature } from "@/lib/accountFeatures";
 import GiftBadge from "../components/GiftBadge";
 
@@ -140,6 +141,7 @@ export default function LembretesPage() {
       </div>
 
       {user && hasFeature(user.uid, "lembretesAutomaticos") && <ReminderSettingsCard user={user} businessName={profile?.nomeNegocio || profile?.nome || ""} />}
+      {user && hasFeature(user.uid, "roboAgendamento") && <BotSettingsCard user={user} firstName={String(profile?.nome ?? "").trim().split(/\s+/)[0] || "profissional"} />}
 
       {error && <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">{error}</div>}
 

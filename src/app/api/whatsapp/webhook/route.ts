@@ -1,11 +1,13 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { dbAdmin } from "@/lib/firebaseAdmin";
 import { cleanSecret, parseReplyPayload, professionalCallName, rescheduleReplyText, samePhone } from "@/lib/reminders";
-import { sendText, validSignature } from "@/lib/whatsappCloud";
+import { isOurPhoneNumberId, sendText, validSignature } from "@/lib/whatsappCloud";
+import { handleBotMessage, handleBusinessEcho, type IncomingMessage } from "@/lib/waBotServer";
 
-// Webhook da API oficial do WhatsApp (configurado no app da Meta, campo "messages").
+// Webhook da API oficial do WhatsApp (configurado no app da Meta, campos "messages" e "smb_message_echoes").
 // GET: verificação inicial da Meta. POST: respostas aos botões do lembrete e situação das mensagens.
 export const dynamic = "force-dynamic";
+export const maxDuration = 60; // o robô responde depois do 200 (after) e pode criar o agendamento
 
 export async function GET(req: NextRequest) {
   const q = req.nextUrl.searchParams;
@@ -18,9 +20,33 @@ export async function GET(req: NextRequest) {
   return new NextResponse("Forbidden", { status: 403 });
 }
 
-interface WaMessage { from: string; type: string; button?: { payload?: string; text?: string } }
+interface WaMessage {
+  id?: string;
+  from: string;
+  type: string;
+  button?: { payload?: string; text?: string };
+  text?: { body?: string };
+  interactive?: { type?: string; list_reply?: { id?: string }; button_reply?: { id?: string } };
+}
 interface WaStatus { id: string; status: string; errors?: { code?: number; title?: string }[] }
-interface WaPayload { entry?: { changes?: { value?: { messages?: WaMessage[]; statuses?: WaStatus[] } }[] }[] }
+interface WaEcho { id?: string; to?: string }
+interface WaPayload {
+  entry?: {
+    changes?: {
+      field?: string;
+      value?: { metadata?: { phone_number_id?: string }; messages?: WaMessage[]; statuses?: WaStatus[]; message_echoes?: WaEcho[] };
+    }[];
+  }[];
+}
+
+// Texto ou toque em lista/botão do robô de agendamento (lib/waBotServer.ts)
+const botInput = (msg: WaMessage): IncomingMessage | null => {
+  if (!msg.id || !msg.from) return null;
+  if (msg.type === "text" && msg.text?.body) return { waId: msg.from, msgId: msg.id, text: msg.text.body };
+  const choiceId = msg.interactive?.list_reply?.id ?? msg.interactive?.button_reply?.id;
+  if (msg.type === "interactive" && choiceId) return { waId: msg.from, msgId: msg.id, choiceId };
+  return null;
+};
 
 const formatDate = (d: string) => d.split("-").reverse().slice(0, 2).join("/");
 
@@ -34,16 +60,32 @@ export async function POST(req: NextRequest) {
   let body: WaPayload;
   try { body = JSON.parse(raw); } catch { return new NextResponse("ok"); }
   const origin = req.nextUrl.origin;
+  const botJobs: (() => Promise<void>)[] = [];
 
   try {
     for (const change of body.entry?.flatMap((e) => e.changes ?? []) ?? []) {
+      const ours = isOurPhoneNumberId(change.value?.metadata?.phone_number_id);
       for (const msg of change.value?.messages ?? []) {
         if (msg.type === "button") await handleReply(msg, origin);
+        const input = ours ? botInput(msg) : null;
+        if (input) botJobs.push(() => handleBotMessage(input, origin));
+      }
+      // Coexistência: a profissional respondeu pelo app do celular (campo smb_message_echoes)
+      for (const echo of change.value?.message_echoes ?? []) {
+        if (ours && echo.to && echo.id) botJobs.push(() => handleBusinessEcho(echo.to!, echo.id!));
       }
       for (const st of change.value?.statuses ?? []) await handleStatus(st);
     }
   } catch (err) {
     console.error("[whatsapp:webhook]", (err as Error).message);
+  }
+  // O robô responde depois do 200, em ordem: a Meta espera resposta rápida e reenvia o evento se demorar.
+  if (botJobs.length) {
+    after(async () => {
+      for (const job of botJobs) {
+        try { await job(); } catch (err) { console.error("[whatsapp:webhook] robô", (err as Error).message); }
+      }
+    });
   }
   // Sempre 200: a Meta reenvia o evento por dias se receber erro.
   return new NextResponse("ok");

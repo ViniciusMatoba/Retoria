@@ -28,3 +28,9 @@ Este documento apresenta a análise de riscos técnicos e limitações funcionai
 * **Foto da arte sem login (F55, só Natália)**: qualquer visitante da página dela pode enviar uma imagem (até 5 MB, JPG/PNG/WEBP conferidos pela assinatura do arquivo) para o Storage. Mitigações: rota só funciona na conta com a novidade ligada; 6 envios por IP a cada 10 minutos e 60 por hora por profissional (limite em memória, por instância); nome aleatório de 32 caracteres. Fotos de agendamentos que não foram concluídos ficam no Storage (sem limpeza automática). Quem tiver o link vê a foto.
 * **Quantidade por serviço (F55)**: o valor é recalculado no servidor (preço × quantidade, máximo do cadastro). Editar o agendamento no painel recalcula pelo preço do serviço sem a quantidade; conferir o valor depois de editar. "Agendar de novo" volta a quantidade para 1.
 * **Cota diária do Firestore (19/12/2026)**: o projeto está no plano gratuito (Spark), com cerca de 50 mil leituras por dia. Em 18/12 a cota acabou (erro 429 "Quota exceeded") e a página pública e o painel ficaram fora nas duas contas até a virada da cota (~5h de Brasília). Correção F61 reduziu as leituras; a proteção definitiva é o plano Blaze (pago pelo uso, com a mesma cota grátis), a ser ativado pelo usuário. Ainda leem o histórico inteiro: Clientes, Faturamento e a lista de clientes da Agenda.
+
+## Robô de agendamento pelo WhatsApp (27/12/2026)
+
+* Usa o mesmo número da Michele (coexistência). Sem o campo `smb_message_echoes` assinado, o robô não sabe que ela respondeu pelo celular e pode responder às palavras-chave no meio da conversa.
+* Cumprimentos curtos ("oi", "bom dia") chamam o menu, por decisão do usuário; quem só queria conversar precisa tocar em "Falar com a Michele".
+* O pedido criado pelo robô passa pelas mesmas validações da página pública (antecedência de 2 h, horário livre, taxa pendente). Cada passo lê horários e agendamentos de até 30 dias, como a página.

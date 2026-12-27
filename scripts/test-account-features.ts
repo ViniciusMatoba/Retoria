@@ -19,6 +19,7 @@ assert("atender todos só na Michele", hasFeature(ACCOUNTS.michele, "atenderTodo
 assert("lembretes automáticos só na Michele", hasFeature(ACCOUNTS.michele, "lembretesAutomaticos") && !hasFeature(ACCOUNTS.natalia, "lembretesAutomaticos"));
 assert("enviar lembretes agora só na Michele", hasFeature(ACCOUNTS.michele, "enviarLembretesAgora") && !hasFeature(ACCOUNTS.natalia, "enviarLembretesAgora"));
 assert("WhatsApp ao agendar só na Michele", hasFeature(ACCOUNTS.michele, "whatsappAoAgendar") && !hasFeature(ACCOUNTS.natalia, "whatsappAoAgendar"));
+assert("robô de agendamento só na Michele", hasFeature(ACCOUNTS.michele, "roboAgendamento") && !hasFeature(ACCOUNTS.natalia, "roboAgendamento"));
 assert("excluir cliente e conferir WhatsApp só na Michele", hasFeature(ACCOUNTS.michele, "excluirCliente") && hasFeature(ACCOUNTS.michele, "validarTelefone") && !hasFeature(ACCOUNTS.natalia, "excluirCliente") && !hasFeature(ACCOUNTS.natalia, "validarTelefone"));
 assert("sem conta: desligado", !hasFeature(undefined, "servicosAdicionais") && !hasFeature("", "servicosAdicionais"));
 console.log(`\n=== RESULTADO: ${passed} passaram, ${failed} falharam ===`);
