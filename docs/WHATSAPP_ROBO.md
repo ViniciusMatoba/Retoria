@@ -5,7 +5,7 @@ Usa o mesmo número e a mesma conexão dos lembretes automáticos (ver `docs/WHA
 
 ## Como funciona
 
-1. A cliente manda uma mensagem para o WhatsApp do negócio. O robô entra com cumprimentos curtos (oi, olá, bom dia, boa tarde, boa noite) e com as palavras agendar, agenda, marcar, horário, vaga, remarcar, desmarcar, cancelar, menu. Qualquer outra mensagem fica só para a profissional.
+1. A cliente manda uma mensagem para o WhatsApp do negócio. O robô entra com cumprimentos no começo de mensagem curta (oi, olá, bom dia, boa tarde, boa noite, Mi, Michele; letras repetidas valem, ex.: "oiii", "miii") e com as palavras agendar, agenda, marcar, horário, vaga, remarcar, desmarcar, cancelar, menu. Perguntas de preço (preço, valor, tabela, quanto custa/fica/sai/é) abrem a lista de serviços com valores. Qualquer outra mensagem fica só para a profissional.
 2. Menu: Agendar, Remarcar, Cancelar, Falar com a profissional. Toda tela aceita toque na lista/botão ou resposta com o número.
 3. Agendar: confere a taxa de não comparecimento pendente (mostra valor e chave Pix e não agenda); lista os serviços ativos (sem adicionais, 9 por página); mostra 3 dias com os 3 primeiros horários livres de cada, mais "Ver outros dias"; pede o nome completo só de cliente nova; confirma e cria o pedido pelo mesmo `/api/bookings/create` da página (status **Novo**, aviso no celular da profissional).
 4. Remarcar e Cancelar: lista os próximos agendamentos do número (mesmas regras da página: ativos e com 12 h ou mais de antecedência). Remarcar cria o novo pedido e libera o horário antigo; Cancelar pede confirmação.

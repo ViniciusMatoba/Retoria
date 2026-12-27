@@ -28,8 +28,12 @@ console.log("\n=== Robô de agendamento pelo WhatsApp ===");
 // Quando o robô entra
 assert("oi chama o menu", detectIntent("Oi") === "menu" && detectIntent("oii, tudo bem?") === "menu");
 assert("bom dia chama o menu", detectIntent("Bom dia!") === "menu" && detectIntent("boa noite Michele") === "menu");
+assert("Mi e Michele chamam o menu", ["Mi", "Mii", "Miii", "Michele", "Michele, bom dia!", "mi tudo bem?"].every((x) => detectIntent(x) === "menu"));
+assert("letras repetidas", ["oiii", "Oiiiii", "bom diaaa", "boa tardee", "boa noiteee", "olaaa"].every((x) => detectIntent(x) === "menu"));
+assert("palavras parecidas não chamam", detectIntent("minha sobrancelha ficou ótima") === null && detectIntent("mil vezes obrigada") === null && detectIntent("oitenta") === null);
 assert("olá com acento", detectIntent("Olá 😊") === "menu");
 assert("agendar", detectIntent("Quero agendar") === "agendar" && detectIntent("tem horário amanhã?") === "agendar" && detectIntent("queria marcar sobrancelha") === "agendar");
+assert("pergunta de preço mostra os serviços", detectIntent("Qual o valor da henna?") === "agendar" && detectIntent("quanto custa o design") === "agendar" && detectIntent("tem tabela de preços?") === "agendar");
 assert("remarcar antes de agendar", detectIntent("preciso remarcar meu horário") === "remarcar");
 assert("cancelar e desmarcar", detectIntent("quero cancelar") === "cancelar" && detectIntent("preciso desmarcar") === "cancelar");
 assert("menu e sair", detectIntent("menu") === "menu" && detectIntent("Sair") === "sair");

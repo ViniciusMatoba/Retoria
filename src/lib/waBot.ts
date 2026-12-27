@@ -59,7 +59,9 @@ export const normalizeText = (text: string): string =>
     .replace(/\s+/g, " ")
     .trim();
 
-const GREETINGS = ["oi", "oie", "oii", "oiii", "ola", "bom dia", "boa tarde", "boa noite", "hello", "hey", "eai", "e ai"];
+// Cumprimentos no começo de mensagem curta. Letras repetidas valem ("oiii", "miii", "bom diaaa").
+// "Mi" e "Michele" pedidos pelo usuário em 27/12/2026.
+const GREETING_RE = /^(oi+e*|ola+|mi+|michele+|bom dia+|boa tarde+|boa noite+|hello|hey|e ?ai+)( |$)/;
 const MAX_GREETING_LEN = 60; // "oi, tudo bem?" chama o menu; uma mensagem longa é conversa para a Michele
 
 // Intenção da mensagem livre da cliente; null = não é com o robô (segue só para a Michele).
@@ -71,8 +73,10 @@ export const detectIntent = (text: string): BotIntent | null => {
   if (has(/\bremarc/)) return "remarcar";
   if (has(/\bdesmarc|\bcancel/)) return "cancelar";
   if (has(/\b(agendar|agendamento|agenda|marcar|horario|horarios|vaga|vagas)\b/)) return "agendar";
+  // Pergunta de preço já mostra os serviços com valores para agendar (decisão do usuário, 27/12/2026)
+  if (has(/\b(preco|precos|valor|valores|tabela)\b|\bquanto (custa|fica|sai|e)\b/)) return "agendar";
   if (has(/^menu$|^opcoes$/)) return "menu";
-  if (t.length <= MAX_GREETING_LEN && GREETINGS.some((g) => t === g || t.startsWith(`${g} `))) return "menu";
+  if (t.length <= MAX_GREETING_LEN && GREETING_RE.test(t)) return "menu";
   return null;
 };
 
