@@ -715,3 +715,11 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Correção**: grava o status primeiro; só com a gravação confirmada abre o WhatsApp ou mostra "Agendado ✓ Enviar confirmação" (`openConfirmWhatsApp`).
 * **Testes**: todos os `test:*` aprovados, menos `test:rules`. **TypeScript**: sem erros. **Lint**: igual à `main`. **Build**: Aprovado.
 * **Deploy**: merge `8c45575` na `main`, Vercel `success` em 2026-12-28. Falta homologar no celular da Michele.
+
+## Verificação 2026-12-28 (lembretes pela Vercel às 11h e 6h)
+
+* **Motivo**: o GitHub Actions atrasou de 1 a 3 horas o envio das 12:00 e nunca rodou o das 07:00. Pedido do usuário: passar para a Vercel e antecipar para 11:00 e 06:00, para o atraso cair no horário.
+* **Branch**: `feat/lembretes-vercel-11h-6h` (a partir de `main` `54fb8ae`).
+* **Mudança**: `REMINDER_TIMES` = 11:00/06:00; `vercel.json` com dois crons (`0 9 * * *` e `0 14 * * *` UTC) para `/api/cron/reminders`; GitHub Actions mantido como reserva nos mesmos horários (`0 9,14 * * *`); a rota aceita o `CRON_SECRET` como cadastrado (a Vercel envia sozinha) além da forma limpa. Textos do cartão de Lembretes e documentação atualizados. Vale para todas as contas (só muda o horário de envio).
+* **Testes**: `test:reminders` 48/48 e todos os `test:*` aprovados, menos `test:rules`. **TypeScript**: sem erros. **Lint**: igual à `main`. **Build**: Aprovado. **Backup**: `retoria-2026-12-28-lembretes-vercel.bundle`.
+* **Pendente**: depois do deploy, conferir na Vercel (Settings → Cron Jobs) que os dois crons aparecem e, no dia seguinte, que os envios saíram até 12:00 e 07:00.

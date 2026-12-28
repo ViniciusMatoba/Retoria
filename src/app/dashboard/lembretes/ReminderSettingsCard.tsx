@@ -107,7 +107,7 @@ export default function ReminderSettingsCard({ user, businessName }: { user: Use
       const total = data.enviados + data.falhas;
       setMsg(
         total === 0
-          ? { tone: "ok", text: "Nenhum lembrete para enviar agora. Depois das 12h vão os de amanhã; das 7h às 12h, os de hoje que ainda não receberam." }
+          ? { tone: "ok", text: "Nenhum lembrete para enviar agora. Depois das 11h vão os de amanhã; das 6h às 11h, os de hoje que ainda não receberam." }
           : { tone: data.falhas ? "erro" : "ok", text: `${data.enviados} lembrete(s) enviado(s)${data.falhas ? `, ${data.falhas} com falha` : ""}. Acompanhe a situação de cada um na lista.` }
       );
     } catch (e) {
@@ -169,7 +169,7 @@ export default function ReminderSettingsCard({ user, businessName }: { user: Use
             <div className="space-y-1">
               <p>O lembrete sai às <strong>{hourLabel(REMINDER_TIMES.vespera)} do dia anterior</strong> ao atendimento.</p>
               <p className="text-xs text-slate-400">
-                Quem for confirmado depois desse horário recebe às {hourLabel(REMINDER_TIMES.manha)} do dia do atendimento. Atendimentos antes das 7h30 não recebem o lembrete da manhã. Quem já recebeu o lembrete manual não recebe o automático.
+                Quem for confirmado depois desse horário recebe às {hourLabel(REMINDER_TIMES.manha)} do dia do atendimento. Atendimentos antes das 6h30 não recebem o lembrete da manhã. Quem já recebeu o lembrete manual não recebe o automático.
               </p>
             </div>
           </div>

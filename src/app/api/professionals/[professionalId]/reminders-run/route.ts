@@ -7,7 +7,7 @@ import { hasFeature } from "@/lib/accountFeatures";
 import { BLOCKED_STATUS, sendDueReminders } from "@/lib/remindersRunServer";
 
 // Botão "Enviar lembretes agora" do cartão Lembretes (Michele, 21/12/2026): manda na hora os lembretes
-// que estão no horário (depois das 12h os de amanhã; das 7h às 12h os de hoje), com as mesmas regras do agendador.
+// que estão no horário (depois das 11h os de amanhã; das 6h às 11h os de hoje), com as mesmas regras do agendador.
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 

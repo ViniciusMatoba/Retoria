@@ -4,14 +4,14 @@ O código já está no app. Para os lembretes saírem sozinhos, falta conectar a
 
 ## Como funciona
 
-1. O GitHub Actions chama `https://retoria.vercel.app/api/cron/reminders` duas vezes por dia: **12:00** e **07:00** (Brasília).
-2. **12:00:** envia o lembrete de todos os agendamentos com situação **Agendado** do dia seguinte, de quem ligou o envio automático.
-3. **07:00:** envia para quem é atendido no dia e não recebeu na véspera (confirmado depois das 12:00 ou envio da véspera recusado). Atendimentos antes das 7h30 ficam sem esse lembrete. Quem já recebeu o lembrete manual na véspera ou no dia não recebe o automático.
+1. O **Vercel Cron** (`vercel.json`) chama `https://retoria.vercel.app/api/cron/reminders` duas vezes por dia: **11:00** e **06:00** (Brasília), dentro da hora marcada. O GitHub Actions chama a mesma rota nos mesmos horários como reserva.
+2. **11:00:** envia o lembrete de todos os agendamentos com situação **Agendado** do dia seguinte, de quem ligou o envio automático.
+3. **06:00:** envia para quem é atendido no dia e não recebeu na véspera (confirmado depois das 11:00 ou envio da véspera recusado). Atendimentos antes das 6h30 ficam sem esse lembrete. Quem já recebeu o lembrete manual na véspera ou no dia não recebe o automático.
    A mensagem é o modelo aprovado pela Meta, com os botões **Confirmar presença** e **Preciso remarcar**.
 4. A resposta da cliente chega no webhook `https://retoria.vercel.app/api/whatsapp/webhook`. O agendamento fica marcado como confirmado ou "pediu para remarcar", e a cliente recebe uma resposta automática. Quem pede para remarcar recebe o link da página de agendamento do profissional (onde remarca em "Meus agendamentos"); sem página, o link do WhatsApp dele.
 5. Os lembretes automáticos só funcionam nas contas autorizadas em `src/lib/accountFeatures.ts` (chave `lembretesAutomaticos`; hoje só a Michele). Nas outras contas o cartão "Envio automático" não aparece.
 
-O agendador do GitHub pode atrasar alguns minutos; a rota aceita o atraso (o envio da véspera vale até o fim do dia e o da manhã até 12:00).
+Os agendadores podem atrasar (Vercel: até 1 hora; GitHub: de 1 a 3 horas); a rota aceita o atraso (o envio da véspera vale até o fim do dia e o da manhã até 11:00). Horários antecipados de 12:00/07:00 para 11:00/06:00 em 28/12/2026 justamente para o atraso cair no horário combinado.
 
 ## Passo a passo na Meta
 
@@ -85,7 +85,7 @@ Para testar na hora: **Actions → Lembretes WhatsApp → Run workflow**. O GitH
 ### 8. Conferir
 1. No painel, **Lembretes → Envio automático**: o aviso "ainda não foi conectado" deve sumir.
 2. Em **Celular para receber o teste**, digite um celular diferente do WhatsApp do negócio e toque em **Enviar teste**. Os botões do teste não alteram agendamentos.
-3. Ligue o envio e salve. Com um agendamento de teste confirmado para amanhã, depois das 12:00 (ou rodando o agendador em Actions → Run workflow) o lembrete aparece como enviado na lista; toque nos botões pelo celular da cliente e confira a confirmação na tela.
+3. Ligue o envio e salve. Com um agendamento de teste confirmado para amanhã, depois das 11:00 (ou rodando o agendador em Actions → Run workflow) o lembrete aparece como enviado na lista; toque nos botões pelo celular da cliente e confira a confirmação na tela.
 
 ## Limites conhecidos
 - O texto automático é o modelo aprovado; mudar o texto exige um novo modelo na Meta e ajuste no código.

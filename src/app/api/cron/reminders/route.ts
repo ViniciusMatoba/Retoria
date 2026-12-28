@@ -7,8 +7,9 @@ import { whatsappConfigured } from "@/lib/whatsappCloud";
 import { BLOCKED_STATUS, sendDueReminders } from "@/lib/remindersRunServer";
 import { hasFeature } from "@/lib/accountFeatures";
 
-// Chamada pelo agendador (GitHub Actions, às 07:00 e 12:00 de Brasília) com "Authorization: Bearer <CRON_SECRET>".
-// 12:00: lembrete de quem é atendido amanhã. 07:00: de quem é atendido hoje e não recebeu na véspera.
+// Chamada pelos agendadores (Vercel Cron em vercel.json, e GitHub Actions como reserva), às 06:00 e 11:00 de Brasília,
+// com "Authorization: Bearer <CRON_SECRET>" (a Vercel envia esse cabeçalho sozinha).
+// 11:00: lembrete de quem é atendido amanhã. 06:00: de quem é atendido hoje e não recebeu na véspera.
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
@@ -21,8 +22,12 @@ const authorized = (req: NextRequest) => {
   const header = (req.headers.get("authorization") ?? "").trim();
   if (secret.length < 16) return false;
   const a = Buffer.from(header);
-  const b = Buffer.from(`Bearer ${secret}`);
-  return a.length === b.length && timingSafeEqual(a, b);
+  // A Vercel Cron manda o valor como está cadastrado; aceita também a forma limpa (chamada manual / GitHub)
+  const raw = (process.env.CRON_SECRET ?? "").trim();
+  return [`Bearer ${secret}`, `Bearer ${raw}`].some((v) => {
+    const b = Buffer.from(v);
+    return a.length === b.length && timingSafeEqual(a, b);
+  });
 };
 
 export async function GET(req: NextRequest) {
