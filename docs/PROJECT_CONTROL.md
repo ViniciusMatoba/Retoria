@@ -707,3 +707,10 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Ocorrência 2 (BLOQUEADO, fora do código)**: fotos não aparecem. O Firebase Storage responde 402 "The billing account for the owning project is disabled in state closed". Causa: conta de faturamento do projeto `retoria-app` encerrada. Ação: o dono do projeto reabre ou vincula uma conta de faturamento ativa (Blaze). Responsável: usuário/Vinicius.
 * **Testes**: todos os `test:*` aprovados, menos `test:rules`. **TypeScript**: sem erros. **Lint**: igual à `main`. **Build**: Aprovado.
 * **Deploy**: merge `641ee80` na `main`, Vercel `success` em 2026-12-28. Falta homologar no celular da Michele (Agendado → Abrir WhatsApp → voltar ao app). Fotos seguem BLOQUEADAS até o faturamento ser reativado.
+
+## Verificação 2026-12-28 (Agendado gravado antes do WhatsApp)
+
+* **Ocorrência**: no celular, depois de "Abrir WhatsApp" o pedido voltava sem o Agendado. A janela aparecia antes da gravação; ao ir para o WhatsApp, o celular parava o app com a gravação em andamento.
+* **Branch**: `fix/agendado-antes-do-whatsapp` (a partir de `main` `ca1b494`).
+* **Correção**: grava o status primeiro; só com a gravação confirmada abre o WhatsApp ou mostra "Agendado ✓ Enviar confirmação" (`openConfirmWhatsApp`).
+* **Testes**: todos os `test:*` aprovados, menos `test:rules`. **TypeScript**: sem erros. **Lint**: igual à `main`. **Build**: Aprovado.
