@@ -714,3 +714,4 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Branch**: `fix/agendado-antes-do-whatsapp` (a partir de `main` `ca1b494`).
 * **Correção**: grava o status primeiro; só com a gravação confirmada abre o WhatsApp ou mostra "Agendado ✓ Enviar confirmação" (`openConfirmWhatsApp`).
 * **Testes**: todos os `test:*` aprovados, menos `test:rules`. **TypeScript**: sem erros. **Lint**: igual à `main`. **Build**: Aprovado.
+* **Deploy**: merge `8c45575` na `main`, Vercel `success` em 2026-12-28. Falta homologar no celular da Michele.
