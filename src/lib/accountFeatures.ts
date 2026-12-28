@@ -17,6 +17,7 @@ export type AccountFeature =
   | "lembretesAutomaticos" // lembrete automático pelo WhatsApp (API oficial da Meta) (Michele, 14/12/2026)
   | "enviarLembretesAgora" // no cartão Lembretes, botão que envia na hora os lembretes que estão no horário (Michele, 21/12/2026)
   | "whatsappAoAgendar" // em Leads, mudar para Agendado já abre o WhatsApp com a mensagem de confirmação (Michele, 22/12/2026)
+  | "resumoManha" // notificação às 6h com os atendimentos do dia e os agendamentos novos para confirmar (Michele, 28/12/2026)
   | "roboAgendamento" // robô de agendamento pelo WhatsApp: agendar, remarcar, cancelar, falar com a profissional (Michele, 27/12/2026)
   | "excluirCliente" // botão "Excluir cliente" em Clientes: apaga cadastro e agendamentos (Michele, 16/12/2026)
   | "validarTelefone" // página pública confere o WhatsApp digitado (DDD, 9, número inventado) (Michele, 16/12/2026)
@@ -42,6 +43,7 @@ const ENABLED: Record<AccountFeature, string[]> = {
   enviarLembretesAgora: [ACCOUNTS.michele],
   whatsappAoAgendar: [ACCOUNTS.michele],
   roboAgendamento: [ACCOUNTS.michele],
+  resumoManha: [ACCOUNTS.michele],
   excluirCliente: [ACCOUNTS.michele],
   validarTelefone: [ACCOUNTS.michele],
 };
