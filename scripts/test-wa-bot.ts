@@ -33,6 +33,7 @@ assert("letras repetidas", ["oiii", "Oiiiii", "bom diaaa", "boa tardee", "boa no
 assert("palavras parecidas não chamam", detectIntent("minha sobrancelha ficou ótima") === null && detectIntent("mil vezes obrigada") === null && detectIntent("oitenta") === null);
 assert("olá com acento", detectIntent("Olá 😊") === "menu");
 assert("agendar", detectIntent("Quero agendar") === "agendar" && detectIntent("tem horário amanhã?") === "agendar" && detectIntent("queria marcar sobrancelha") === "agendar");
+assert("opções e recomeçar voltam ao início", ["opções", "Opcoes", "recomeçar", "Recomecar", "menu", "voltar"].every((x) => detectIntent(x) === "menu"));
 assert("pergunta de preço mostra os serviços", detectIntent("Qual o valor da henna?") === "agendar" && detectIntent("quanto custa o design") === "agendar" && detectIntent("tem tabela de preços?") === "agendar");
 assert("remarcar antes de agendar", detectIntent("preciso remarcar meu horário") === "remarcar");
 assert("cancelar e desmarcar", detectIntent("quero cancelar") === "cancelar" && detectIntent("preciso desmarcar") === "cancelar");

@@ -724,3 +724,9 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Testes**: `test:reminders` 48/48 e todos os `test:*` aprovados, menos `test:rules`. **TypeScript**: sem erros. **Lint**: igual à `main`. **Build**: Aprovado. **Backup**: `retoria-2026-12-28-lembretes-vercel.bundle`.
 * **Pendente**: depois do deploy, conferir na Vercel (Settings → Cron Jobs) que os dois crons aparecem e, no dia seguinte, que os envios saíram até 12:00 e 07:00.
 * **Deploy**: merge `99ef762` na `main`, Vercel `success` em 2026-12-28 (o build aceitou o `vercel.json` com os dois crons). Rota do cron sem senha responde 401. Falta conferir Settings → Cron Jobs na Vercel e os envios de 29/12 (06:00–07:00 e 11:00–12:00).
+
+## Verificação 2026-12-28 (textos do robô de agendamento)
+
+* **Branch**: `feat/robo-mensagens` (a partir de `main` `319f153`). Só a conta da Michele (feature `roboAgendamento`).
+* **Mudança**: textos pedidos pelo usuário (boas-vindas, serviços sem valor/tempo/emoji, valor e duração na conferência, "agendamento" no lugar de "pedido", "opções"/"recomeçar" no lugar de "menu"); `detectIntent` aceita opções, recomeçar e voltar.
+* **Testes**: `test:wa-bot` 38/38 e todos os `test:*` aprovados, menos `test:rules`. **TypeScript**: sem erros. **Lint**: sem erros. **Build**: Aprovado. **Backup**: `retoria-2026-12-28-robo-mensagens.bundle`.

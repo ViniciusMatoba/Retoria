@@ -24,3 +24,7 @@ A conversa fica em `professionals/{pid}/whatsappBot/{telefone}` (passo atual, op
 ## Custo
 
 Conversa iniciada pela cliente: as respostas nas 24 h seguintes (texto, listas e botões) não são cobradas pela Meta.
+
+## Textos (28/12/2026)
+
+* Ajustados a pedido do usuário: boas-vindas "Seja bem-vindo(a) à …"; lista de serviços só com os nomes (valor e duração aparecem na conferência); "pedido" trocado por "agendamento"/"remarcação"; o robô ensina *opções* e *recomeçar* (no lugar de "menu"), que também reabrem as opções.
