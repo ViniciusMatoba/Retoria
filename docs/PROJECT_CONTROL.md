@@ -730,3 +730,4 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Branch**: `feat/robo-mensagens` (a partir de `main` `319f153`). Só a conta da Michele (feature `roboAgendamento`).
 * **Mudança**: textos pedidos pelo usuário (boas-vindas, serviços sem valor/tempo/emoji, valor e duração na conferência, "agendamento" no lugar de "pedido", "opções"/"recomeçar" no lugar de "menu"); `detectIntent` aceita opções, recomeçar e voltar.
 * **Testes**: `test:wa-bot` 38/38 e todos os `test:*` aprovados, menos `test:rules`. **TypeScript**: sem erros. **Lint**: sem erros. **Build**: Aprovado. **Backup**: `retoria-2026-12-28-robo-mensagens.bundle`.
+* **Deploy**: merge `fd769c1` na `main`, Vercel `success` em 2026-12-28. Falta conferir os textos numa conversa real com o celular de teste.
