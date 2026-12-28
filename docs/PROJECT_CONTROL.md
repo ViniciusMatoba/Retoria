@@ -706,3 +706,4 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Correção**: o botão abre o link em nova aba como o "Conversar" (link com `target=_blank`), sem trocar a página do app.
 * **Ocorrência 2 (BLOQUEADO, fora do código)**: fotos não aparecem. O Firebase Storage responde 402 "The billing account for the owning project is disabled in state closed". Causa: conta de faturamento do projeto `retoria-app` encerrada. Ação: o dono do projeto reabre ou vincula uma conta de faturamento ativa (Blaze). Responsável: usuário/Vinicius.
 * **Testes**: todos os `test:*` aprovados, menos `test:rules`. **TypeScript**: sem erros. **Lint**: igual à `main`. **Build**: Aprovado.
+* **Deploy**: merge `641ee80` na `main`, Vercel `success` em 2026-12-28. Falta homologar no celular da Michele (Agendado → Abrir WhatsApp → voltar ao app). Fotos seguem BLOQUEADAS até o faturamento ser reativado.
