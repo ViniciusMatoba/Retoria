@@ -318,7 +318,17 @@ export default function DashboardHome() {
           description: `A mensagem de confirmação para ${lead.nome} já está pronta. Toque em "Abrir WhatsApp" para enviar.`,
           confirmLabel: "Abrir WhatsApp",
           cancelLabel: "Agora não",
-          onConfirm: () => { const w = window.open(url, "_blank"); if (w) w.opener = null; else window.location.href = url; },
+          // Link em nova aba, como o botão "Conversar": nunca troca a página do app (correção de 28/12/2026:
+          // no app instalado no celular, abrir o WhatsApp na mesma aba deixava o Retoria em branco na volta)
+          onConfirm: () => {
+            const a = document.createElement("a");
+            a.href = url;
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+          },
         });
       }
     }
