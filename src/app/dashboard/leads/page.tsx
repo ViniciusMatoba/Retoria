@@ -301,37 +301,34 @@ export default function DashboardHome() {
       .trim();
   };
 
+  // Abre o WhatsApp com a confirmação. Tenta abrir direto (computador); se o navegador bloquear, mostra o botão
+  // "Abrir WhatsApp" (o toque libera a abertura). Sempre em nova aba: nunca troca a página do app.
+  const openConfirmWhatsApp = (nome: string, url: string) => {
+    const win = window.open(url, "_blank");
+    if (win) { win.opener = null; return; }
+    showConfirmationModal({
+      title: "Agendado ✓ Enviar confirmação",
+      description: `${nome} já está como Agendado. Toque em "Abrir WhatsApp" para enviar a mensagem de confirmação.`,
+      confirmLabel: "Abrir WhatsApp",
+      cancelLabel: "Agora não",
+      onConfirm: () => {
+        const a = document.createElement("a");
+        a.href = url;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      },
+    });
+  };
+
   const handleUpdateStatus = async (lead: Lead, newStatus: LeadStatus) => {
     if (!user || updatingLeadId) return;
-    // Ao passar para Agendado, já abre o WhatsApp com a mensagem de confirmação (Michele, 22/12/2026).
-    // Abre antes de qualquer espera para o navegador não bloquear a nova aba.
-    if (newStatus === "Agendado" && lead.status !== "Agendado" && hasFeature(user.uid, "whatsappAoAgendar")) {
-      const confirmMsg = buildLeadMsg(lead, "Agendado", `Olá ${lead.nome}, seu horário de "${lead.servicoEscolhido}" está confirmado para ${formatDate(lead.dataEscolhida)} às ${lead.horarioEscolhido}. Até lá!`);
-      const url = getWhatsAppLink(lead.telefone, confirmMsg);
-      // A lista de status não conta como clique para o navegador e a nova aba pode ser bloqueada
-      // (correção de 23/12/2026). Sem aba aberta, mostra um botão: com o toque, a abertura é sempre liberada.
-      const win = window.open(url, "_blank");
-      if (win) win.opener = null;
-      else {
-        showConfirmationModal({
-          title: "Enviar confirmação no WhatsApp",
-          description: `A mensagem de confirmação para ${lead.nome} já está pronta. Toque em "Abrir WhatsApp" para enviar.`,
-          confirmLabel: "Abrir WhatsApp",
-          cancelLabel: "Agora não",
-          // Link em nova aba, como o botão "Conversar": nunca troca a página do app (correção de 28/12/2026:
-          // no app instalado no celular, abrir o WhatsApp na mesma aba deixava o Retoria em branco na volta)
-          onConfirm: () => {
-            const a = document.createElement("a");
-            a.href = url;
-            a.target = "_blank";
-            a.rel = "noopener noreferrer";
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-          },
-        });
-      }
-    }
+    // Ao passar para Agendado, prepara o WhatsApp com a mensagem de confirmação (Michele, 22/12/2026).
+    const confirmUrl = newStatus === "Agendado" && lead.status !== "Agendado" && hasFeature(user.uid, "whatsappAoAgendar")
+      ? getWhatsAppLink(lead.telefone, buildLeadMsg(lead, "Agendado", `Olá ${lead.nome}, seu horário de "${lead.servicoEscolhido}" está confirmado para ${formatDate(lead.dataEscolhida)} às ${lead.horarioEscolhido}. Até lá!`))
+      : null;
     // Inativando antes do horário: pergunta se libera o horário ou mantém na agenda
     let liberarHorario: boolean | undefined;
     if (shouldAskToRelease(lead, newStatus, nowEpoch())) {
@@ -353,6 +350,9 @@ export default function DashboardHome() {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error ?? `Erro HTTP ${res.status}`);
       }
+      // O Agendado já está gravado: só depois aparece o WhatsApp (correção de 28/12/2026). Antes, a Michele
+      // ia para o WhatsApp com a gravação ainda em andamento, e o celular parava o app no meio.
+      if (confirmUrl) openConfirmWhatsApp(lead.nome, confirmUrl);
       // Cleanup silencioso quando lead passa para status inativo
       if (["Cancelado", "Perdido", "Não compareceu"].includes(newStatus)) {
         user.getIdToken().then(t =>
