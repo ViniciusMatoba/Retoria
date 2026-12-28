@@ -739,3 +739,4 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Mudança**: `src/lib/morningSummary.ts` (texto, janela 05:00–11:00), `src/lib/morningSummaryServer.ts` (contagens, uma vez por dia reservada em transação em `professionals/{id}.resumoManha`, push), chamado no início de `/api/cron/reminders`. Dia sem atendimentos nem agendamentos novos: não envia. Toque abre Leads (com novos) ou a Agenda.
 * **Testes**: `test:morning-summary` 12/12, `test:account-features` 17/17 e todos os `test:*` aprovados, menos `test:rules`. **TypeScript**: sem erros. **Lint**: sem erros. **Build**: Aprovado. **Backup**: `retoria-2026-12-28-resumo-manha.bundle`.
 * **Pendente**: homologar no celular da Michele em 29/12 entre 6h e 7h.
+* **Deploy**: merge `f1b4011` na `main`, Vercel `success` em 2026-12-28. Primeiro resumo esperado em 29/12 entre 06:00 e 07:00.
