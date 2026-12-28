@@ -34,3 +34,7 @@ Este documento apresenta a análise de riscos técnicos e limitações funcionai
 * Usa o mesmo número da Michele (coexistência). Sem o campo `smb_message_echoes` assinado, o robô não sabe que ela respondeu pelo celular e pode responder às palavras-chave no meio da conversa.
 * Cumprimentos curtos ("oi", "bom dia") chamam o menu, por decisão do usuário; quem só queria conversar precisa tocar em "Falar com a Michele".
 * O pedido criado pelo robô passa pelas mesmas validações da página pública (antecedência de 2 h, horário livre, taxa pendente). Cada passo lê horários e agendamentos de até 30 dias, como a página.
+
+## Faturamento do Firebase encerrado (28/12/2026)
+
+* O Storage (`retoria-app.firebasestorage.app`) exige faturamento ativo. Com a conta de faturamento encerrada, nenhuma foto carrega (logo, capa, serviços). Firestore segue nos limites do plano grátis (risco de cota, ver 18/12).

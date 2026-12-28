@@ -698,3 +698,11 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Testes**: `test:wa-bot` 33/33 e todos os `test:*` aprovados, menos `test:rules` (regras inalteradas); `test:themes` falhou uma vez na rodada completa e passou ao repetir sozinho (13/13), sem relação com a mudança. **TypeScript**: sem erros. **Lint**: arquivos novos sem avisos; `lembretes/page.tsx` com os mesmos 2 avisos da `main`. **Build**: Aprovado.
 * **Ajuste 27/12**: palavras pedidas pelo usuário (Mi, Mii, Miii, Michele; letras repetidas nos cumprimentos) e perguntas de preço abrindo a lista de serviços. `test:wa-bot` 37/37; todos os `test:*` (menos `test:rules`), TypeScript, lint e build aprovados.
 * **Deploy**: merge `5b08b38` na `main`, Vercel `success` em 2026-12-28. Robô publicado desligado e em modo de teste. Falta: assinar `smb_message_echoes` na Meta, ligar com o celular de teste e homologar agendar, remarcar, cancelar, taxa pendente e pausa de 12 h.
+
+## Verificação 2026-12-28 (volta do WhatsApp e fotos)
+
+* **Ocorrência 1**: no app instalado no celular, depois de "Abrir WhatsApp" (Leads → Agendado) o Retoria ficava em branco na volta. O botão abria o WhatsApp na própria janela do app quando a nova aba não era aberta.
+* **Branch**: `fix/whatsapp-volta-ao-app` (a partir de `main` `4a2ecce`).
+* **Correção**: o botão abre o link em nova aba como o "Conversar" (link com `target=_blank`), sem trocar a página do app.
+* **Ocorrência 2 (BLOQUEADO, fora do código)**: fotos não aparecem. O Firebase Storage responde 402 "The billing account for the owning project is disabled in state closed". Causa: conta de faturamento do projeto `retoria-app` encerrada. Ação: o dono do projeto reabre ou vincula uma conta de faturamento ativa (Blaze). Responsável: usuário/Vinicius.
+* **Testes**: todos os `test:*` aprovados, menos `test:rules`. **TypeScript**: sem erros. **Lint**: igual à `main`. **Build**: Aprovado.
