@@ -731,3 +731,11 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Mudança**: textos pedidos pelo usuário (boas-vindas, serviços sem valor/tempo/emoji, valor e duração na conferência, "agendamento" no lugar de "pedido", "opções"/"recomeçar" no lugar de "menu"); `detectIntent` aceita opções, recomeçar e voltar.
 * **Testes**: `test:wa-bot` 38/38 e todos os `test:*` aprovados, menos `test:rules`. **TypeScript**: sem erros. **Lint**: sem erros. **Build**: Aprovado. **Backup**: `retoria-2026-12-28-robo-mensagens.bundle`.
 * **Deploy**: merge `fd769c1` na `main`, Vercel `success` em 2026-12-28. Falta conferir os textos numa conversa real com o celular de teste.
+
+## Verificação 2026-12-28 (resumo da manhã)
+
+* **Pedido**: notificação no celular da Michele às 6h com os atendimentos do dia e os agendamentos novos para confirmar. Sem interruptor e sem taxas pendentes (decisões do usuário).
+* **Branch**: `feat/resumo-da-manha` (a partir de `main` `5f4fb19`). Feature `resumoManha` só na Michele.
+* **Mudança**: `src/lib/morningSummary.ts` (texto, janela 05:00–11:00), `src/lib/morningSummaryServer.ts` (contagens, uma vez por dia reservada em transação em `professionals/{id}.resumoManha`, push), chamado no início de `/api/cron/reminders`. Dia sem atendimentos nem agendamentos novos: não envia. Toque abre Leads (com novos) ou a Agenda.
+* **Testes**: `test:morning-summary` 12/12, `test:account-features` 17/17 e todos os `test:*` aprovados, menos `test:rules`. **TypeScript**: sem erros. **Lint**: sem erros. **Build**: Aprovado. **Backup**: `retoria-2026-12-28-resumo-manha.bundle`.
+* **Pendente**: homologar no celular da Michele em 29/12 entre 6h e 7h.

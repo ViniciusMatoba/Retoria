@@ -6,6 +6,7 @@ import { cleanSecret } from "@/lib/reminders";
 import { whatsappConfigured } from "@/lib/whatsappCloud";
 import { BLOCKED_STATUS, sendDueReminders } from "@/lib/remindersRunServer";
 import { hasFeature } from "@/lib/accountFeatures";
+import { sendMorningSummaries } from "@/lib/morningSummaryServer";
 
 // Chamada pelos agendadores (Vercel Cron em vercel.json, e GitHub Actions como reserva), às 06:00 e 11:00 de Brasília,
 // com "Authorization: Bearer <CRON_SECRET>" (a Vercel envia esse cabeçalho sozinha).
@@ -33,7 +34,9 @@ const authorized = (req: NextRequest) => {
 export async function GET(req: NextRequest) {
   if (!authorized(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!dbAdmin) return NextResponse.json({ error: "Erro de configuração no servidor." }, { status: 500 });
-  if (!whatsappConfigured()) return NextResponse.json({ ok: true, skipped: "whatsapp-nao-configurado" });
+  // Resumo da manhã no celular (só no envio das 06:00; independe do WhatsApp)
+  const resumo = await sendMorningSummaries().catch(() => ({ resumos: 0 }));
+  if (!whatsappConfigured()) return NextResponse.json({ ok: true, skipped: "whatsapp-nao-configurado", ...resumo });
 
   const started = Date.now();
   const stats = { profissionais: 0, enviados: 0, falhas: 0 };
@@ -49,7 +52,7 @@ export async function GET(req: NextRequest) {
       stats.profissionais++;
       await sendDueReminders(prof, limits);
     }
-    return NextResponse.json({ ok: true, ...stats, ms: Date.now() - started });
+    return NextResponse.json({ ok: true, ...stats, ...resumo, ms: Date.now() - started });
   } catch (err) {
     console.error("[cron:reminders]", (err as { code?: string; message?: string }).code ?? (err as Error).message);
     return NextResponse.json({ error: "Erro interno.", ...stats }, { status: 500 });

@@ -33,6 +33,7 @@
     "test:attend-all": "npx tsx scripts/test-attend-all.ts",
     "test:reminders": "npx tsx scripts/test-reminders.ts",
     "test:wa-bot": "npx tsx scripts/test-wa-bot.ts",
+    "test:morning-summary": "npx tsx scripts/test-morning-summary.ts",
     "test:phone-check": "npx tsx scripts/test-phone-check.ts",
     "test:agenda-window": "npx tsx scripts/test-agenda-window.ts"
   },
