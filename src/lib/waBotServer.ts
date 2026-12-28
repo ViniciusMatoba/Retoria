@@ -45,6 +45,7 @@ interface BotState {
   options?: string[]; // ids mostrados, na ordem (resposta por número)
   servicoIds?: string[];
   servicoNome?: string;
+  servicoInfo?: string; // valor e duração, mostrados só na conferência
   bookingPid?: string; // quem atende (dono ou membro da equipe, na remarcação)
   slot?: SlotPick;
   nome?: string; // nome digitado (cliente nova)
@@ -66,6 +67,10 @@ const SERVICES_PAGE = 9;
 const MAX_SENT_IDS = 20;
 
 // Dona do número do robô: a conta com a novidade ligada (hoje só a Michele).
+// Valor e duração do serviço, mostrados na conferência do agendamento (a lista de serviços mostra só os nomes).
+const serviceInfo = (svc: Record<string, unknown>): string | undefined =>
+  [priceLabel(svc.preco, svc.exibirPreco), svc.duracaoEstimada ? String(svc.duracaoEstimada) : ""].filter(Boolean).join(" · ") || undefined;
+
 export const botOwnerId = (): string | null => accountsWith("roboAgendamento")[0] ?? null;
 
 const stateRef = (pid: string, phone: string) => dbAdmin.collection("professionals").doc(pid).collection("whatsappBot").doc(phone);
@@ -90,7 +95,7 @@ class Conversation {
   async menu(intro?: string) {
     const opts = menuOptions(this.firstName);
     const negocio = this.prof.nomeNegocio || this.prof.nome || "";
-    const body = numberedText(intro ?? `Olá! 👋 Aqui é o atendimento automático${negocio ? ` de *${negocio}*` : ""}. Como posso ajudar?`, opts, "Toque em *Ver opções* ou responda com o número.");
+    const body = numberedText(intro ?? `Olá! 👋 Seja bem-vindo(a)${negocio ? ` à *${negocio}*` : ""}, como podemos te ajudar?`, opts, "Toque em *Ver opções* ou responda com o número.");
     await this.interactive(listMessage(body, "Ver opções", opts), opts);
     this.state = { ...this.state, step: "menu", servicoIds: undefined, slot: undefined, remarcarDe: undefined, alvo: undefined, acao: undefined };
   }
@@ -99,7 +104,7 @@ class Conversation {
     await this.text(`Certo! Já avisei a ${this.firstName}. Ela vai te responder por aqui assim que puder. 😊`);
     this.state = { step: "idle", pausedUntil: Date.now() + BOT_PAUSE_MS };
     const nome = await this.knownName();
-    await sendPushToProf(this.pid, { title: `💬 ${nome ? maskName(nome) : this.phone} quer falar com você`, body: "Pedido feito no atendimento automático do WhatsApp." });
+    await sendPushToProf(this.pid, { title: `💬 ${nome ? maskName(nome) : this.phone} quer falar com você`, body: "Mensagem do atendimento automático do WhatsApp." });
   }
 
   async knownName(): Promise<string | null> {
@@ -143,10 +148,9 @@ class Conversation {
     const opts: Option[] = pageItems.map((s: Record<string, unknown>) => ({
       id: `s:${s.id}`,
       title: String(s.nome ?? "Serviço"),
-      description: [priceLabel(s.preco, s.exibirPreco), s.duracaoEstimada ? String(s.duracaoEstimada) : ""].filter(Boolean).join(" · ") || undefined,
     }));
     if (all.length > start + SERVICES_PAGE) opts.push({ id: "s:mais", title: "Ver mais serviços" });
-    const body = numberedText("Qual serviço você deseja? ✨", opts, "Toque em *Ver serviços* ou responda com o número.");
+    const body = numberedText("Qual serviço você deseja?", opts, "Toque em *Ver serviços* ou responda com o número.");
     await this.interactive(listMessage(body, "Ver serviços", opts), opts);
     this.state = { ...this.state, step: "servico", page };
   }
@@ -199,7 +203,7 @@ class Conversation {
     const slots = await this.freeSlots(this.state.bookingPid ?? this.pid, this.state.servicoIds ?? []);
     const groups = groupSlots(slots, 10, 3, this.state.ultimoDia ?? "");
     if (groups.length === 0) {
-      await this.text(`Não há outros dias livres nas próximas semanas. Escolha um dos horários anteriores ou responda *menu*.`);
+      await this.text(`Não há outros dias livres nas próximas semanas. Escolha um dos horários anteriores ou responda *opções*.`);
       return;
     }
     const opts: Option[] = groups.map((g) => ({ id: `d:${g.data}`, title: dayLabel(g.data), description: g.horarios.join(" · ") }));
@@ -233,15 +237,16 @@ class Conversation {
   async confirmacao(nome: string) {
     const s = this.state.slot!;
     const opts: Option[] = [
-      { id: "c:sim", title: this.state.remarcarDe ? "Confirmar troca" : "Confirmar pedido" },
+      { id: "c:sim", title: this.state.remarcarDe ? "Confirmar troca" : "Confirmar" },
       { id: "c:trocar", title: "Outro horário" },
       { id: "c:nao", title: "Desistir" },
     ];
     const body = numberedText(
       [
-        this.state.remarcarDe ? "Confira a remarcação:" : "Confira o seu pedido:",
+        this.state.remarcarDe ? "Confira a remarcação:" : "Confira o seu agendamento:",
         "",
         `✨ ${this.state.servicoNome}`,
+        ...(this.state.servicoInfo ? [`💰 ${this.state.servicoInfo}`] : []),
         `📅 ${formatDateFriendlySaoPaulo(s.data)} às ${s.horario}`,
         `👤 ${maskName(nome)}`,
       ].join("\n"),
@@ -263,7 +268,7 @@ class Conversation {
         telefone: this.phone,
         dataEscolhida: s.data,
         horarioEscolhido: s.horario,
-        observacao: "Pedido feito pelo WhatsApp (atendimento automático).",
+        observacao: "Agendamento feito pelo WhatsApp (atendimento automático).",
         ...(this.state.remarcarDe ? { remarcarDe: this.state.remarcarDe } : {}),
       }),
       signal: AbortSignal.timeout(20_000),
@@ -279,8 +284,8 @@ class Conversation {
     const quando = `${formatDateFriendlySaoPaulo(s.data)} às ${s.horario}`;
     await this.text(
       this.state.remarcarDe
-        ? `✅ Pronto! Pedido de remarcação enviado para *${quando}*.\nA ${this.firstName} vai conferir e confirmar por aqui. O horário anterior foi liberado.`
-        : `✅ Pedido enviado!\n\n✨ ${this.state.servicoNome}\n📅 ${quando}\n\nA ${this.firstName} vai conferir e confirmar por aqui. Obrigada! 💕`
+        ? `✅ Pronto! Remarcação solicitada para *${quando}*.\nIremos conferir e confirmar por aqui. O horário anterior foi liberado.`
+        : `✅ Agendamento solicitado!\n\n✨ ${this.state.servicoNome}\n📅 ${quando}\n\nIremos conferir e confirmar por aqui, aguarde a confirmação. Obrigada! 💕`
     );
     this.state = { step: "idle" };
   }
@@ -318,7 +323,7 @@ class Conversation {
     if (!appt) return this.agendamentos(this.state.acao ?? "remarcar");
     const quando = `${formatDateFriendlySaoPaulo(appt.data)} às ${appt.horario}`;
     if (!appt.podeAlterar) {
-      const opts: Option[] = [{ id: "m:falar", title: `Falar com a ${this.firstName}`.slice(0, 20) }, { id: "m:menu", title: "Voltar ao menu" }];
+      const opts: Option[] = [{ id: "m:falar", title: `Falar com a ${this.firstName}`.slice(0, 20) }, { id: "m:menu", title: "Voltar às opções" }];
       await this.interactive(buttonsMessage(`Faltam menos de 12 horas para *${quando}*. Para remarcar ou cancelar, fale com a ${this.firstName}.`, opts), opts);
       this.state = { ...this.state, step: "menu" };
       return;
@@ -329,7 +334,7 @@ class Conversation {
       this.state = { ...this.state, step: "cancelar", alvo: { pid, id, quando, servico: appt.servico } };
       return;
     }
-    this.state = { ...this.state, remarcarDe: id, bookingPid: pid, servicoIds: appt.servicoIds, servicoNome: appt.servico };
+    this.state = { ...this.state, remarcarDe: id, bookingPid: pid, servicoIds: appt.servicoIds, servicoNome: appt.servico, servicoInfo: undefined };
     await this.horarios();
   }
 
@@ -344,7 +349,7 @@ class Conversation {
       });
     } catch (err) {
       const msg = err instanceof SelfServiceError ? SELF_SERVICE_ERRORS[err.code]?.message : null;
-      await this.text(`⚠️ ${msg || "Não consegui cancelar agora."} Se precisar, responda *menu* e escolha falar com a ${this.firstName}.`);
+      await this.text(`⚠️ ${msg || "Não consegui cancelar agora."} Se precisar, responda *opções* e escolha falar com a ${this.firstName}.`);
     }
     this.state = { step: "idle" };
   }
@@ -383,7 +388,7 @@ export async function handleBotMessage(msg: IncomingMessage, origin: string) {
 
   try {
     if (intent === "sair") {
-      await conv.text("Tudo bem! Quando precisar, é só mandar *menu*. 😊");
+      await conv.text("Tudo bem! Quando precisar, é só mandar uma mensagem. 😊");
       conv.state = { step: "idle" };
     } else if (conv.state.step === "nome" && !choice && text && !intent) {
       const nome = normalizeName(text);
@@ -409,7 +414,7 @@ export async function handleBotMessage(msg: IncomingMessage, origin: string) {
       const svc = (await dbAdmin.collection("professionals").doc(pid).collection("services").doc(id).get()).data();
       if (!svc?.ativo) await conv.servicos(0);
       else {
-        conv.state = { ...conv.state, servicoIds: [id], servicoNome: String(svc.nome ?? "Serviço"), bookingPid: pid, remarcarDe: undefined };
+        conv.state = { ...conv.state, servicoIds: [id], servicoNome: String(svc.nome ?? "Serviço"), servicoInfo: serviceInfo(svc), bookingPid: pid, remarcarDe: undefined };
         await conv.horarios();
       }
     } else if (choice === "d:outros") {
@@ -426,19 +431,19 @@ export async function handleBotMessage(msg: IncomingMessage, origin: string) {
     } else if (choice === "c:trocar" && conv.state.servicoIds?.length) {
       await conv.horarios();
     } else if (choice === "c:nao" || choice === "x:nao") {
-      await conv.text("Tudo bem, nada foi alterado. Quando precisar, é só mandar *menu*. 😊");
+      await conv.text("Tudo bem, nada foi alterado. Quando precisar, é só mandar uma mensagem. 😊");
       conv.state = { step: "idle" };
     } else if (choice === "x:sim" && conv.state.alvo) {
       await conv.cancelar();
     } else if (conv.state.step !== "idle") {
       // No meio da conversa, mas a resposta não é uma das opções
-      await conv.text("Não entendi. 🙂 Toque numa das opções ou responda com o *número*. Para recomeçar, mande *menu*; para encerrar, *sair*.");
+      await conv.text("Não entendi. 🙂 Toque numa das opções ou responda com o *número*. Para recomeçar, mande *recomeçar*; para encerrar, *sair*.");
     } else {
       return; // fora do robô: a mensagem fica só para a Michele
     }
   } catch (err) {
     console.error("[wa-bot]", (err as { code?: string; message?: string }).code ?? (err as Error).message);
-    await conv.text(`⚠️ Tive um problema aqui. Tente de novo em instantes ou responda *menu* e escolha falar com a ${conv.firstName}.`);
+    await conv.text(`⚠️ Tive um problema aqui. Tente de novo em instantes ou responda *opções* e escolha falar com a ${conv.firstName}.`);
     conv.state = { step: "idle" };
   }
 

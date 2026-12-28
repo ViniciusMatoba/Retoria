@@ -75,7 +75,8 @@ export const detectIntent = (text: string): BotIntent | null => {
   if (has(/\b(agendar|agendamento|agenda|marcar|horario|horarios|vaga|vagas)\b/)) return "agendar";
   // Pergunta de preço já mostra os serviços com valores para agendar (decisão do usuário, 27/12/2026)
   if (has(/\b(preco|precos|valor|valores|tabela)\b|\bquanto (custa|fica|sai|e)\b/)) return "agendar";
-  if (has(/^menu$|^opcoes$/)) return "menu";
+  // "opções" e "recomeçar" são as palavras que o robô ensina (no lugar de "menu", pedido do usuário em 28/12/2026)
+  if (has(/^(menu|opcoes|opcao|recomecar|comecar de novo|inicio|voltar)$/)) return "menu";
   if (t.length <= MAX_GREETING_LEN && GREETING_RE.test(t)) return "menu";
   return null;
 };
