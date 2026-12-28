@@ -60,6 +60,14 @@ export function sendText(to: string, text: string) {
   return post({ to: formatPhoneForWhatsApp(to), type: "text", text: { body: text.slice(0, 1000), preview_url: true } });
 }
 
+// Lista ou botões (robô de agendamento). Como o texto livre, só dentro das 24 h depois da mensagem do cliente.
+export function sendInteractive(to: string, interactive: Record<string, unknown>) {
+  return post({ to, type: "interactive", interactive });
+}
+
+// Número da Meta que recebeu a mensagem é o configurado no servidor?
+export const isOurPhoneNumberId = (id: unknown) => !!id && String(id) === env("WHATSAPP_PHONE_NUMBER_ID");
+
 // Confere o cabeçalho X-Hub-Signature-256 que a Meta manda no webhook.
 export function validSignature(rawBody: string, header: string | null) {
   const secret = env("WHATSAPP_APP_SECRET");

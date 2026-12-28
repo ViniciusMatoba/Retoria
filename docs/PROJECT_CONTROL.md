@@ -687,3 +687,13 @@ Suporte a clínicas, consultórios e salões com múltiplos profissionais integr
 * **Correção**: tenta abrir a aba; se o navegador bloquear, mostra a janela "Enviar confirmação no WhatsApp" com o botão "Abrir WhatsApp" (o toque libera a abertura; se ainda bloquear, abre na mesma aba).
 * **Testes**: todos os `test:*` aprovados, menos `test:rules`. **TypeScript**: sem erros. **Lint**: igual à `main`. **Build**: Aprovado.
 * **Deploy**: merge `f844c58` na `main`, Vercel `success` em 2026-12-23. Falta homologar no celular da Michele.
+
+## Verificação 2026-12-27 (robô de agendamento pelo WhatsApp)
+
+* **Pedido**: robô no WhatsApp da Michele com menu Agendar / Remarcar / Cancelar / Falar com a Michele, identificando a cliente, criando o pedido como Novo e cobrando a taxa de não comparecimento pendente antes de agendar.
+* **Decisões do usuário**: entra com palavras-chave e cumprimentos; quieto 12 h quando a Michele responde pelo celular; 3 dias × 3 horários + "Ver outros dias"; liga primeiro só para um celular de teste.
+* **Branch**: `feat/robo-agendamento-whatsapp` (a partir de `main` `ac72bbd`).
+* **Mudança**: `src/lib/waBot.ts` (regras e mensagens), `src/lib/waBotServer.ts` (conversa, horários, cancelamento, pedido pelo `/api/bookings/create`), webhook trata texto, listas/botões e `smb_message_echoes` depois do 200 (`after`), rota `whatsapp-bot` e cartão "Atendimento automático no WhatsApp" em Lembretes. Só na Michele (`roboAgendamento`). Ver `docs/WHATSAPP_ROBO.md`.
+* **Pendente do usuário**: assinar `smb_message_echoes` no app da Meta; ligar em modo de teste e homologar pelo celular.
+* **Testes**: `test:wa-bot` 33/33 e todos os `test:*` aprovados, menos `test:rules` (regras inalteradas); `test:themes` falhou uma vez na rodada completa e passou ao repetir sozinho (13/13), sem relação com a mudança. **TypeScript**: sem erros. **Lint**: arquivos novos sem avisos; `lembretes/page.tsx` com os mesmos 2 avisos da `main`. **Build**: Aprovado.
+* **Ajuste 27/12**: palavras pedidas pelo usuário (Mi, Mii, Miii, Michele; letras repetidas nos cumprimentos) e perguntas de preço abrindo a lista de serviços. `test:wa-bot` 37/37; todos os `test:*` (menos `test:rules`), TypeScript, lint e build aprovados.
