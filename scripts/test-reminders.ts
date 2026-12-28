@@ -56,30 +56,30 @@ function main() {
   assert("sem configuração: desligado", !def.ativo && def.servicosExcluidos.length === 0);
   assert("configuração antiga (antecedências/janela) é lida sem erro", readReminderSettings({ ativo: true, antecedencias: [24], janelaInicio: "08:00" }).ativo === true);
 
-  // 2. Véspera às 12:00
-  assert("véspera 12:00: envia o da véspera", key(decideReminder(lead(), settings, sp("2026-11-11", "12:00"))) === "vespera");
-  assert("véspera 12:20 (agendador atrasado): envia o da véspera", key(decideReminder(lead(), settings, sp("2026-11-11", "12:20"))) === "vespera");
-  assert("véspera 07:00: ainda não", !decideReminder(lead(), settings, sp("2026-11-11", "07:00")).send);
-  assert("dois dias antes 12:00: ainda não", !decideReminder(lead(), settings, sp("2026-11-10", "12:00")).send);
-  assert("véspera já enviada: não repete", !decideReminder(lead(sent("vespera")), settings, sp("2026-11-11", "12:05")).send);
-  assert("véspera em envio por outra execução: não duplica", !decideReminder(lead(sent("vespera", "enviando")), settings, sp("2026-11-11", "12:05")).send);
+  // 2. Véspera às 11:00
+  assert("véspera 11:00: envia o da véspera", key(decideReminder(lead(), settings, sp("2026-11-11", "11:00"))) === "vespera");
+  assert("véspera 11:20 (agendador atrasado): envia o da véspera", key(decideReminder(lead(), settings, sp("2026-11-11", "11:20"))) === "vespera");
+  assert("véspera 06:00: ainda não", !decideReminder(lead(), settings, sp("2026-11-11", "06:00")).send);
+  assert("dois dias antes 11:00: ainda não", !decideReminder(lead(), settings, sp("2026-11-10", "11:00")).send);
+  assert("véspera já enviada: não repete", !decideReminder(lead(sent("vespera")), settings, sp("2026-11-11", "11:05")).send);
+  assert("véspera em envio por outra execução: não duplica", !decideReminder(lead(sent("vespera", "enviando")), settings, sp("2026-11-11", "11:05")).send);
 
-  // 3. Manhã às 07:00
-  assert("dia do atendimento 07:00 sem lembrete da véspera (confirmado depois): envia o da manhã", key(decideReminder(lead(), settings, sp("2026-11-12", "07:00"))) === "manha");
-  assert("dia do atendimento 07:00 com véspera enviada: não envia", !decideReminder(lead(sent("vespera")), settings, sp("2026-11-12", "07:00")).send);
-  assert("véspera falhou: manhã é a nova tentativa", key(decideReminder(lead(sent("vespera", "falhou")), settings, sp("2026-11-12", "07:00"))) === "manha");
-  assert("manhã já tentada: não repete", !decideReminder(lead(sent("manha", "falhou")), settings, sp("2026-11-12", "07:30")).send);
-  assert("dia do atendimento 12:00: não envia (só véspera e manhã)", !decideReminder(lead(), settings, sp("2026-11-12", "12:00")).send);
-  assert("atendimento às 07:15: manhã fica perto demais", !decideReminder(lead({ horarioInicio: "07:15" }), settings, sp("2026-11-12", "07:00")).send);
-  assert("atendimento às 08:00: envia às 07:00", key(decideReminder(lead({ horarioInicio: "08:00" }), settings, sp("2026-11-12", "07:00"))) === "manha");
+  // 3. Manhã às 06:00
+  assert("dia do atendimento 06:00 sem lembrete da véspera (confirmado depois): envia o da manhã", key(decideReminder(lead(), settings, sp("2026-11-12", "06:00"))) === "manha");
+  assert("dia do atendimento 06:00 com véspera enviada: não envia", !decideReminder(lead(sent("vespera")), settings, sp("2026-11-12", "06:00")).send);
+  assert("véspera falhou: manhã é a nova tentativa", key(decideReminder(lead(sent("vespera", "falhou")), settings, sp("2026-11-12", "06:00"))) === "manha");
+  assert("manhã já tentada: não repete", !decideReminder(lead(sent("manha", "falhou")), settings, sp("2026-11-12", "06:30")).send);
+  assert("dia do atendimento 11:00: não envia (só véspera e manhã)", !decideReminder(lead(), settings, sp("2026-11-12", "11:00")).send);
+  assert("atendimento às 06:15: manhã fica perto demais", !decideReminder(lead({ horarioInicio: "06:15" }), settings, sp("2026-11-12", "06:00")).send);
+  assert("atendimento às 07:00: envia às 06:00", key(decideReminder(lead({ horarioInicio: "07:00" }), settings, sp("2026-11-12", "06:00"))) === "manha");
 
   // Situações que não recebem lembrete
-  assert("status diferente de Agendado: não envia", !decideReminder(lead({ status: "Novo" }), settings, sp("2026-11-11", "12:00")).send);
-  assert("desligado: não envia", !decideReminder(lead(), { ...settings, ativo: false }, sp("2026-11-11", "12:00")).send);
-  assert("serviço excluído: não envia", !decideReminder(lead({ servicos: [{ id: "s9" }] }), { ...settings, servicosExcluidos: ["s9"] }, sp("2026-11-11", "12:00")).send);
-  assert("sem telefone: não envia", !decideReminder(lead({ telefone: "" }), settings, sp("2026-11-11", "12:00")).send);
-  assert("lembrete manual enviado na véspera: não envia", !decideReminder(lead({ lembreteEnviadoAt: sp("2026-11-11", "09:00") }), settings, sp("2026-11-11", "12:00")).send);
-  assert("lembrete manual de dias antes: envia o automático", decideReminder(lead({ lembreteEnviadoAt: sp("2026-11-09", "10:00") }), settings, sp("2026-11-11", "12:00")).send);
+  assert("status diferente de Agendado: não envia", !decideReminder(lead({ status: "Novo" }), settings, sp("2026-11-11", "11:00")).send);
+  assert("desligado: não envia", !decideReminder(lead(), { ...settings, ativo: false }, sp("2026-11-11", "11:00")).send);
+  assert("serviço excluído: não envia", !decideReminder(lead({ servicos: [{ id: "s9" }] }), { ...settings, servicosExcluidos: ["s9"] }, sp("2026-11-11", "11:00")).send);
+  assert("sem telefone: não envia", !decideReminder(lead({ telefone: "" }), settings, sp("2026-11-11", "11:00")).send);
+  assert("lembrete manual enviado na véspera: não envia", !decideReminder(lead({ lembreteEnviadoAt: sp("2026-11-11", "09:00") }), settings, sp("2026-11-11", "11:00")).send);
+  assert("lembrete manual de dias antes: envia o automático", decideReminder(lead({ lembreteEnviadoAt: sp("2026-11-09", "10:00") }), settings, sp("2026-11-11", "11:00")).send);
 
   // 3. Mensagem e respostas
   const params = templateParams({ nome: "Maria  da Silva", servico: "Design\nde sobrancelha", data: "2026-11-12", horario: "14:00", estabelecimento: "Studio Bela" });

@@ -1,7 +1,7 @@
 // Lembretes automáticos pelo WhatsApp (API oficial da Meta). Funções puras, testadas em scripts/test-reminders.ts.
 //
-// Regra única (sem configuração de horário): o lembrete sai às 12:00 do dia anterior ao atendimento.
-// Quem foi confirmado depois disso (ou teve o envio da véspera recusado) recebe às 07:00 do próprio dia.
+// Regra única (sem configuração de horário): o lembrete sai às 11:00 do dia anterior ao atendimento.
+// Quem foi confirmado depois disso (ou teve o envio da véspera recusado) recebe às 06:00 do próprio dia.
 // O agendador roda só nesses dois horários (.github/workflows/lembretes-whatsapp.yml).
 //
 // Configuração por profissional: professionals/{id}.lembretesAuto = { ativo, servicosExcluidos }.
@@ -11,7 +11,9 @@
 // Horário: São Paulo não tem horário de verão desde 2019, então "agora" e as datas dos agendamentos
 // são comparados em minutos locais (UTC−3 fixo).
 
-export const REMINDER_TIMES = { vespera: "12:00", manha: "07:00" } as const;
+// 11:00 e 06:00 (antes 12:00 e 07:00): o agendador pode atrasar até 1 hora, e assim o envio cai no horário
+// combinado com a Michele (pedido do usuário em 28/12/2026).
+export const REMINDER_TIMES = { vespera: "11:00", manha: "06:00" } as const;
 export type ReminderKey = keyof typeof REMINDER_TIMES;
 const SP_OFFSET_MIN = -180;
 const MIN_LEAD_TIME_MIN = 30; // não envia se faltar menos que isso para o horário
